@@ -39,6 +39,8 @@ const log = text => {
   console.log(`${clc.blueBright('[background.js]')} ${text}`);
 };
 
+app.setName('Aria');
+
 const closeOnLinux = (e, win, store) => {
   let closeOpt = store.get('settings.closeAppOption');
   if (closeOpt !== 'exit') {
@@ -190,7 +192,7 @@ class Background {
         (isLinux && this.store.get('settings.linuxEnableCustomTitlebar'))
       ),
       titleBarOverlay: false,
-      title: 'YesPlayMusic',
+      title: 'Aria',
       show: false,
       icon: isWindows
         ? path.join(__static, 'img/icons/icon.ico')
@@ -291,7 +293,7 @@ class Background {
         .then(result => {
           if (result.response === 0) {
             shell.openExternal(
-              'https://github.com/qier222/YesPlayMusic/releases'
+              'https://github.com/Levia808/Aria/releases'
             );
           }
         });
@@ -360,7 +362,7 @@ class Background {
           width: 800,
           height: 600,
           titleBarStyle: 'default',
-          title: 'YesPlayMusic',
+          title: 'Aria',
           webPreferences: {
             webSecurity: false,
             nodeIntegration: true,

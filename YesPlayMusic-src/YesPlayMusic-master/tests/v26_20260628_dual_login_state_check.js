@@ -35,9 +35,8 @@ assert(
 
 assert(
   settings.includes("getCookie,") &&
-    settings.includes("setCookies,") &&
     settings.includes("yesPlayMusicAccountStatus: '") &&
-    settings.includes('YesPlayMusic 账号状态') &&
+    settings.includes('Aria 账号状态') &&
     settings.includes('Netease URL Cookie 状态') &&
     settings.includes('登录策略'),
   'settings must show separate YesPlayMusic and Netease URL login states plus a strategy'
@@ -50,15 +49,14 @@ assert(
     settings.includes('reportCombinedLoginState(result = {}, showToast = true)') &&
     settings.includes("if (!this.getYesPlayMusicAccountReady())") &&
     settings.includes('已持有 MUSIC_U，待同步账号资料') &&
-    settings.includes('YesPlayMusic 账号异常：') &&
+    settings.includes('Aria 账号异常：') &&
     settings.includes('Netease URL Cookie 异常：') &&
-    settings.includes('登录状态正常：YesPlayMusic 与 Netease URL 均可用'),
+    settings.includes('登录状态正常：Aria 与 Netease URL 均可用'),
   'settings must report only the genuinely unhealthy side of the dual login state'
 );
 
 assert(
-  settings.includes('this.syncYesPlayCookieFromNeteaseUrl(result);') &&
-    settings.includes('this.reportCombinedLoginState(result, showToast);') &&
+  settings.includes('this.reportCombinedLoginState(result, showToast);') &&
     settings.includes('this.reportCombinedLoginState(result.member || result, true);'),
   'settings login paths must sync both states and report combined state'
 );

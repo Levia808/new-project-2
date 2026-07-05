@@ -1,12 +1,12 @@
 {
-  "name": "yesplaymusic",
+  "name": "aria",
   "version": "0.4.10",
   "private": true,
-  "description": "A third party music player for Netease Music",
+  "description": "Aria music player for Netease Music",
   "author": "qier222<qier222@outlook.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/qier222/YesPlayMusic.git"
+    "url": "https://github.com/Levia808/Aria.git"
   },
   "main": "background.js",
   "engines": {

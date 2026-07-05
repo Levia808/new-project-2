@@ -83,10 +83,10 @@
     login: 'Giri艧 Yap',
     loginWithEmail: 'Email ile giri艧 yap',
     loginWithPhone: 'Phone ile giri艧 yap',
-    notice: `YesPlayMusic hesab谋n谋z谋n hi莽bir bilgisini kaydetmeyece臒ine dair s枚z veriyor<br />
+    notice: `Aria hesab谋n谋z谋n hi莽bir bilgisini kaydetmeyece臒ine dair s枚z veriyor<br />
       艦ifren MD5 艧ifreleme ile yerel olarak 艧ifrelenir ve daha sonra NetEase M眉zik API'sine g枚nderilir<br />
-      YesPlayMusic, NetEase Music'in resmi websitesi de臒ildir, l眉tfen hesap bilgilerinizi girmeden 枚nce dikkatlice d眉艧眉n眉n眉z. Ayn谋 zamanda, Kendi NetEase Musix API'n谋z谋 host etmek i莽in <a href="https://github.com/qier222/YesPlayMusic">YesPlayMusic'in GitHub Repo'suna</a> gidebilirsiniz.`,
-    noticeElectron: `YesPlayMusic hesab谋n谋z谋n hi莽bir bilgisini kaydetmeyece臒ine dair s枚z veriyor<br />
+      Aria, NetEase Music'in resmi websitesi de臒ildir, l眉tfen hesap bilgilerinizi girmeden 枚nce dikkatlice d眉艧眉n眉n眉z. Ayn谋 zamanda, Kendi NetEase Musix API'n谋z谋 host etmek i莽in <a href="https://github.com/Levia808/Aria">Aria'n谋n GitHub Repo'suna</a> gidebilirsiniz.`,
+    noticeElectron: `Aria hesab谋n谋z谋n hi莽bir bilgisini kaydetmeyece臒ine dair s枚z veriyor<br />
       艦ifren MD5 艧ifreleme ile yerel olarak 艧ifrelenir ve daha sonra NetEase M眉zik API'sine g枚nderilir<br />`,
   },
   mv: {

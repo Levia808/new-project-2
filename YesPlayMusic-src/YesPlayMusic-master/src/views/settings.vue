@@ -104,7 +104,7 @@
         <div class="detail-head">
           <h2>账号与会员解析</h2>
           <p
-            >管理 YesPlayMusic 账号状态、Netease URL
+            >管理 Aria 账号状态、Netease URL
             后端地址、Cookie/MUSIC_U、二维码和网页登录。</p
           >
         </div>
@@ -319,7 +319,7 @@
         </div>
         <div class="item">
           <div class="left">
-            <div class="title">YesPlayMusic 账号状态</div>
+            <div class="title">Aria 账号状态</div>
             <div class="description">{{ yesPlayMusicAccountStatus }}</div>
           </div>
         </div>
@@ -2333,7 +2333,7 @@ export default {
       if (hasMusicU && isAccountMode && profile.userId) {
         return `已登录：${profile.nickname || profile.name || profile.userId}`;
       }
-      if (!hasMusicU) return '异常：YesPlayMusic 本地缺少 MUSIC_U';
+      if (!hasMusicU) return '异常：Aria 本地缺少 MUSIC_U';
       if (!isAccountMode) return '已持有 MUSIC_U，待同步账号模式';
       return '已持有 MUSIC_U，待同步账号资料';
     },
@@ -2360,7 +2360,7 @@ export default {
       const issues = [];
       if (!this.getYesPlayMusicAccountReady()) {
         issues.push(
-          `YesPlayMusic 账号异常：${this.yesPlayMusicAccountStatus.replace(
+          `Aria 账号异常：${this.yesPlayMusicAccountStatus.replace(
             /^异常：/,
             ''
           )}`
@@ -2375,7 +2375,7 @@ export default {
         this.showToast(
           issues.length
             ? issues.join('；')
-            : '登录状态正常：YesPlayMusic 与 Netease URL 均可用'
+            : '登录状态正常：Aria 与 Netease URL 均可用'
         );
       }
       return issues;

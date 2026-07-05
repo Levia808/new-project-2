@@ -72,7 +72,7 @@ function resolveNeteaseUrlRuntimeRoot() {
       process.env.LOCALAPPDATA ||
       process.env.USERPROFILE ||
       process.cwd();
-    return path.join(fallbackRoot, 'YesPlayMusic', 'netease-url');
+    return path.join(fallbackRoot, 'Aria', 'netease-url');
   }
 }
 
