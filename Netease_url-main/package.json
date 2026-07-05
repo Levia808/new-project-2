@@ -1,0 +1,89 @@
+{
+  "name": "netease-url-desktop",
+  "version": "2.0.0",
+  "description": "网易云音乐解析桌面端",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "electron": "electron .",
+    "desktop": "electron .",
+    "dist": "electron-builder --win portable",
+    "dist:dir": "electron-builder --dir",
+    "check:ui": "node tests/v1_20260622_ui_quality_check.js",
+    "check:enhanced-homefeed": ".\\.venv\\Scripts\\python.exe tests\\v2_20260624_enhanced_homefeed_check.py",
+    "check:performance": "node tests/performance_budget_check.js && node tests/v2_20260622_runtime_performance_check.js",
+    "check:docs": "node tests/v1_20260622_docs_check.js",
+    "check:acceptance": ".\\.venv\\Scripts\\python.exe tools\\v1_20260622_acceptance_check.py",
+    "login:cookie": ".\\.venv\\Scripts\\python.exe tools\\v1_20260623_auto_cookie_login.py",
+    "login:browser-cookie": ".\\.venv\\Scripts\\python.exe tools\\v1_20260623_auto_cookie_login.py --browser-login --verify-account",
+    "login:browser-cookie:verify": ".\\.venv\\Scripts\\python.exe tools\\v1_20260623_auto_cookie_login.py --browser-login --verify-account --verify-parse --download --level lossless --fallback-song-ids 185668,33894312",
+    "login:verify-current": ".\\.venv\\Scripts\\python.exe tools\\parse_self_check.py --probe-account --level lossless --song-id 33894312 --fallback-song-ids 185668,33894312 --download --output runtime\\reports\\v1_current_login_parse_check.json"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.netease-url.desktop",
+    "productName": "Netease URL",
+    "icon": "assets/icons/v1_20260621_netease-url.ico",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "main.py",
+      "music_api.py",
+      "music_downloader.py",
+      "qr_login.py",
+      "requirements.txt",
+      ".env.example",
+      "assets/icons/**/*",
+      "templates/**/*",
+      "tools/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": ".venv",
+        "to": "app/.venv",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo",
+          "!Lib/site-packages/pip/**",
+          "!Lib/site-packages/pip-*.dist-info/**",
+          "!Lib/site-packages/setuptools/**",
+          "!Lib/site-packages/setuptools-*.dist-info/**",
+          "!Lib/site-packages/pkg_resources/**",
+          "!Lib/site-packages/wheel/**",
+          "!Lib/site-packages/wheel-*.dist-info/**",
+          "!**/test/**",
+          "!**/tests/**",
+          "!**/doc/**",
+          "!**/docs/**",
+          "!**/example/**",
+          "!**/examples/**"
+        ]
+      },
+      {
+        "from": "assets/icons",
+        "to": "assets/icons",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "electronDownload": {
+      "mirror": "https://npmmirror.com/mirrors/electron/"
+    },
+    "win": {
+      "icon": "assets/icons/v1_20260621_netease-url.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        "portable"
+      ]
+    }
+  }
+}

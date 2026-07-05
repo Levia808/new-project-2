@@ -1,0 +1,75 @@
+# Dependencies and local runtimes
+node_modules/
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Logs, process state, local secrets
+*.log
+*.log.*
+*.pid
+cookie.txt
+**/cookie.txt
+member_config.json
+**/runtime/config/cookie.txt
+**/runtime/config/member_config.json
+
+# Build outputs and packaged software
+dist/
+dist_electron/
+**/dist/
+**/dist_electron/
+*.asar
+*.zip
+
+# Historical generated app versions and asar extracts
+app_v*/
+**/app_v*/
+.codex_asar*/
+**/.codex_asar*/
+codex_asar_unpack*/
+**/codex_asar_unpack*/
+codex_renderer_build*/
+**/codex_renderer_build*/
+codex-titlebar-build*/
+**/codex-titlebar-build*/
+codex-icon-check/
+**/codex-icon-check/
+tmp_*/
+**/tmp_*/
+build/v*/
+**/build/v*/
+runtime/v*/
+**/runtime/v*/
+**/runtime/v*
+**/runtime/config/download_history.json
+tmp_index_base64.txt
+**/tmp_index_base64.txt
+
+# Stray built renderer bundles copied to project roots
+0.js
+chunk-*.js
+chunk-*.css
+index.*.js
+index.*.css
+runtime_nav_serve.*
+tmp_*_extracted.js
+
+# Runtime data
+runtime/
+**/runtime/
+runtime/downloads/
+runtime/logs/
+runtime/reports/
+**/runtime/reports/
+downloads/
+logs/
+.playwright-mcp/
+.codex_pycache*/
+
+# Root-level visual verification artifacts
+*.png
+v*_*.html
