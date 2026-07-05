@@ -40,7 +40,15 @@ Keep the maintainable source tree small and clear while preserving the current a
 - `YesPlayMusic-src/YesPlayMusic-master/build/v*/`
 - `YesPlayMusic-src/YesPlayMusic-master/runtime/v*/`
 - root `.codex_pycache*/`, `.playwright-mcp/`, and `tmp_*/`
-- root zip files and visual verification screenshots.
+- old `dist_electron/` packaged output.
+
+## Left On Disk Unless Explicitly Requested
+
+- root zip files
+- root visual verification screenshots
+- design HTML files
+
+These are ignored by git but were not deleted in this cleanup pass because they can still be useful as design or source-reference artifacts.
 
 ## Do Not Git-Track
 
