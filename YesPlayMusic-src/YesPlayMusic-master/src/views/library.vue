@@ -627,6 +627,8 @@ export default {
       scrollFrame: null,
       virtualScrollFrame: null,
       restorePositionFrame: null,
+      libraryGridResizeFrame: null,
+      libraryCardLayoutRects: {},
       libraryPositionMemory: {},
       libraryGridColumnCount: 4,
     };
@@ -867,8 +869,11 @@ export default {
     this.loadData();
   },
   mounted() {
-    this.updateVirtualGridMetrics();
-    window.addEventListener('resize', this.updateVirtualGridMetrics, {
+    this.$nextTick(() => {
+      this.updateVirtualGridMetrics();
+      this.rememberLibraryCardLayout();
+    });
+    window.addEventListener('resize', this.scheduleVirtualGridMetricsUpdate, {
       passive: true,
     });
   },
@@ -891,13 +896,23 @@ export default {
     if (this.restorePositionFrame) {
       window.cancelAnimationFrame(this.restorePositionFrame);
     }
-    window.removeEventListener('resize', this.updateVirtualGridMetrics);
+    if (this.libraryGridResizeFrame) {
+      window.cancelAnimationFrame(this.libraryGridResizeFrame);
+    }
+    window.removeEventListener('resize', this.scheduleVirtualGridMetricsUpdate);
     window.clearTimeout(this._libraryProgressTimer);
     window.clearTimeout(this._likedSongLoadTimer);
   },
   methods: {
     ...mapActions(['showToast', 'likeATrack']),
     ...mapMutations(['updateData', 'updateModal']),
+    scheduleVirtualGridMetricsUpdate() {
+      if (this.libraryGridResizeFrame) return;
+      this.libraryGridResizeFrame = window.requestAnimationFrame(() => {
+        this.libraryGridResizeFrame = null;
+        this.updateVirtualGridMetrics();
+      });
+    },
     updateVirtualGridMetrics() {
       const el = this.$refs.libraryContent;
       const measuredWidth = el ? el.clientWidth : 0;
@@ -908,14 +923,23 @@ export default {
       const minCardWidth = window.innerWidth <= 700 ? 150 : 164;
       const gap = window.innerWidth <= 700 ? 14 : 18;
       const columns = Math.max(1, Math.floor((width + gap) / (minCardWidth + gap)));
+      const previousRects = Object.keys(this.libraryCardLayoutRects || {}).length
+        ? this.libraryCardLayoutRects
+        : this.captureLibraryCardRects();
       if (columns !== this.libraryGridColumnCount) {
-        const previousRects = this.captureLibraryCardRects();
+        this.cancelLibraryCardAnimations();
         this.libraryGridColumnCount = columns;
         this.$nextTick(() => {
           this.animateLibraryCardLayout(previousRects);
+          this.rememberLibraryCardLayout();
           this.restoreActiveVirtualOffset(this.currentVirtualOffset);
         });
+        return;
       }
+      this.$nextTick(() => {
+        this.animateLibraryCardLayout(previousRects);
+        this.rememberLibraryCardLayout();
+      });
     },
     captureLibraryCardRects() {
       if (this.viewMode !== 'grid') return {};
@@ -923,9 +947,27 @@ export default {
         ? this.$el.querySelectorAll('.library-card[data-library-key]')
         : [];
       return Array.from(cards).reduce((rects, card) => {
-        rects[card.dataset.libraryKey] = card.getBoundingClientRect();
+        const rect = card.getBoundingClientRect();
+        if (!this.isRectNearViewport(rect)) return rects;
+        rects[card.dataset.libraryKey] = rect;
         return rects;
       }, {});
+    },
+    isRectNearViewport(rect) {
+      const margin = window.innerHeight || 720;
+      return rect.bottom >= -margin && rect.top <= margin * 2;
+    },
+    rememberLibraryCardLayout() {
+      this.libraryCardLayoutRects = this.captureLibraryCardRects();
+    },
+    cancelLibraryCardAnimations() {
+      const cards = this.$el
+        ? this.$el.querySelectorAll('.library-card[data-library-key]')
+        : [];
+      Array.from(cards).forEach(card => {
+        if (!card.getAnimations) return;
+        card.getAnimations().forEach(animation => animation.cancel());
+      });
     },
     animateLibraryCardLayout(previousRects = {}) {
       if (this.viewMode !== 'grid') return;
@@ -938,18 +980,30 @@ export default {
         const current = card.getBoundingClientRect();
         const deltaX = previous.left - current.left;
         const deltaY = previous.top - current.top;
-        if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) return;
+        const scaleX = current.width > 0 ? previous.width / current.width : 1;
+        const scaleY = current.height > 0 ? previous.height / current.height : 1;
+        const moved = Math.abs(deltaX) >= 0.5 || Math.abs(deltaY) >= 0.5;
+        const resized =
+          Math.abs(scaleX - 1) >= 0.01 || Math.abs(scaleY - 1) >= 0.01;
+        if (!moved && !resized) return;
         if (card.getAnimations) {
           card.getAnimations().forEach(animation => animation.cancel());
         }
         if (card.animate) {
+          const distance = Math.hypot(deltaX, deltaY);
           card.animate(
             [
-              { transform: `translate3d(${deltaX}px, ${deltaY}px, 0)` },
-              { transform: 'translate3d(0, 0, 0)' },
+              {
+                transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scaleX}, ${scaleY})`,
+                transformOrigin: 'top left',
+              },
+              {
+                transform: 'translate3d(0, 0, 0)',
+                transformOrigin: 'top left',
+              },
             ],
             {
-              duration: 320,
+              duration: clamp(240 + distance * 0.12, 260, 420),
               easing: 'cubic-bezier(0.22, 0.9, 0.25, 1)',
             }
           );
