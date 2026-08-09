@@ -169,7 +169,7 @@
         />
 
         <VirtualList
-          v-else-if="filteredItems.length > 0"
+          v-else-if="useVirtualLibraryItems"
           ref="libraryItemsVirtual"
           class="library-items"
           :class="[`is-${viewMode}`, 'is-virtualized']"
@@ -181,10 +181,15 @@
           @scroll="handleVirtualListScroll"
         >
           <template #default="{ item: row }">
-            <div class="library-virtual-row" :class="`is-${viewMode}`">
+            <div
+              class="library-virtual-row"
+              :class="`is-${viewMode}`"
+              :style="libraryGridStyle"
+            >
           <article
             v-for="item in row.items"
             :key="item.key"
+            :data-library-key="item.key"
             class="library-card"
             :class="`is-${item.type}`"
             tabindex="0"
@@ -277,6 +282,107 @@
             </div>
           </template>
         </VirtualList>
+
+        <div
+          v-else-if="filteredItems.length > 0"
+          class="library-items"
+          :class="`is-${viewMode}`"
+          :style="libraryGridStyle"
+        >
+          <article
+            v-for="item in filteredItems"
+            :key="item.key"
+            :data-library-key="item.key"
+            class="library-card"
+            :class="`is-${item.type}`"
+            tabindex="0"
+            @dblclick="activateItem(item)"
+            @keydown.enter.prevent="activateItem(item)"
+          >
+            <div class="card-cover-wrap" @click="activateItem(item)">
+              <ProgressiveImage
+                v-if="item.cover"
+                class="card-cover"
+                :src="coverImageSrc(item, 640)"
+                :alt="item.title"
+                img-class="card-cover-image"
+                loader-variant="mosaic"
+                loading="lazy"
+                :image-style="{
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: 'inherit',
+                }"
+                :keep-preview-fallback="true"
+              />
+              <div v-else class="card-cover-missing" aria-hidden="true">
+                <svg-icon :icon-class="sidebarSwitchIcon(flowType)" />
+              </div>
+              <button
+                class="card-play icon-button"
+                type="button"
+                :title="`鎾斁${item.title}`"
+                :aria-label="`鎾斁${item.title}`"
+                @click.stop="playItem(item)"
+              >
+                <svg-icon icon-class="play" />
+              </button>
+            </div>
+
+            <div class="card-meta">
+              <strong class="card-title" :title="item.title">{{
+                item.title
+              }}</strong>
+              <span class="card-subtitle" :title="item.meta">{{
+                item.meta
+              }}</span>
+              <div class="card-actions">
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  :class="{ active: isLikedTrack(item.track) }"
+                  :title="isLikedTrack(item.track) ? '鍙栨秷鍠滄' : '鍠滄'"
+                  :aria-label="isLikedTrack(item.track) ? '鍙栨秷鍠滄' : '鍠滄'"
+                  @click.stop="toggleLike(item.track)"
+                >
+                  <svg-icon
+                    :icon-class="isLikedTrack(item.track) ? 'heart-solid' : 'heart'"
+                  />
+                </button>
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  title="鍔犲叆鎾斁闃熷垪"
+                  aria-label="鍔犲叆鎾斁闃熷垪"
+                  @click.stop="queueItem(item)"
+                >
+                  <svg-icon icon-class="list" />
+                </button>
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  title="鍔犲叆姝屽崟"
+                  aria-label="鍔犲叆姝屽崟"
+                  @click.stop="addTrackToPlaylist(item.track)"
+                >
+                  <svg-icon icon-class="plus" />
+                </button>
+                <button
+                  class="icon-button"
+                  type="button"
+                  title="鏇村鎿嶄綔"
+                  aria-label="鏇村鎿嶄綔"
+                  @click.stop="openItemMenu($event, item)"
+                >
+                  <svg-icon icon-class="more" />
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
 
         <div
           v-else-if="flowType === 'likedTracks' && liked.songsWithDetailsLoading"
@@ -512,7 +618,7 @@ export default {
       virtualScrollFrame: null,
       restorePositionFrame: null,
       libraryPositionMemory: {},
-      libraryGridColumnCount: 1,
+      libraryGridColumnCount: 4,
     };
   },
   computed: {
@@ -618,6 +724,14 @@ export default {
     shouldVirtualizeTrackList() {
       return this.filteredTrackListTracks.length > 120;
     },
+    useVirtualLibraryItems() {
+      return (
+        this.libraryMode === 'grid' &&
+        this.viewMode === 'list' &&
+        this.flowType !== 'likedTracks' &&
+        this.filteredItems.length > 120
+      );
+    },
     libraryVirtualColumnCount() {
       return this.viewMode === 'grid' ? this.libraryGridColumnCount : 1;
     },
@@ -643,6 +757,12 @@ export default {
       return this.viewMode === 'grid'
         ? 'calc(100vh - var(--navbar-top-offset) - 306px)'
         : 'calc(100vh - var(--navbar-top-offset) - 286px)';
+    },
+    libraryGridStyle() {
+      if (this.viewMode !== 'grid') return {};
+      return {
+        '--library-grid-columns': this.libraryGridColumnCount,
+      };
     },
     currentVirtualOffset() {
       const saved =
@@ -714,7 +834,10 @@ export default {
         0,
         Math.max(newItems.length - 1, 0)
       );
-      this.$nextTick(this.updateVirtualGridMetrics);
+      this.$nextTick(() => {
+        this.updateVirtualGridMetrics();
+        this.ensureLikedCardsCanScroll();
+      });
     },
   },
   created() {
@@ -765,9 +888,52 @@ export default {
       const gap = window.innerWidth <= 700 ? 14 : 18;
       const columns = Math.max(1, Math.floor((width + gap) / (minCardWidth + gap)));
       if (columns !== this.libraryGridColumnCount) {
+        const previousRects = this.captureLibraryCardRects();
         this.libraryGridColumnCount = columns;
-        this.$nextTick(() => this.restoreActiveVirtualOffset(this.currentVirtualOffset));
+        this.$nextTick(() => {
+          this.animateLibraryCardLayout(previousRects);
+          this.restoreActiveVirtualOffset(this.currentVirtualOffset);
+        });
       }
+    },
+    captureLibraryCardRects() {
+      if (this.viewMode !== 'grid') return {};
+      const cards = this.$el
+        ? this.$el.querySelectorAll('.library-card[data-library-key]')
+        : [];
+      return Array.from(cards).reduce((rects, card) => {
+        rects[card.dataset.libraryKey] = card.getBoundingClientRect();
+        return rects;
+      }, {});
+    },
+    animateLibraryCardLayout(previousRects = {}) {
+      if (this.viewMode !== 'grid') return;
+      const cards = this.$el
+        ? this.$el.querySelectorAll('.library-card[data-library-key]')
+        : [];
+      Array.from(cards).forEach(card => {
+        const previous = previousRects[card.dataset.libraryKey];
+        if (!previous) return;
+        const current = card.getBoundingClientRect();
+        const deltaX = previous.left - current.left;
+        const deltaY = previous.top - current.top;
+        if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) return;
+        if (card.getAnimations) {
+          card.getAnimations().forEach(animation => animation.cancel());
+        }
+        if (card.animate) {
+          card.animate(
+            [
+              { transform: `translate3d(${deltaX}px, ${deltaY}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 320,
+              easing: 'cubic-bezier(0.22, 0.9, 0.25, 1)',
+            }
+          );
+        }
+      });
     },
     getActiveVirtualOffset() {
       if (this.showTrackListView && this.$refs.trackList?.getVirtualOffset) {
@@ -1072,6 +1238,20 @@ export default {
           this.loadMoreLikedSongDetails();
         }
       });
+    },
+    ensureLikedCardsCanScroll() {
+      if (
+        this.flowType !== 'likedTracks' ||
+        this.libraryMode !== 'grid' ||
+        this.viewMode !== 'grid'
+      ) {
+        return;
+      }
+      const el = this.$refs.libraryContent;
+      if (!el || this.liked.songsWithDetailsFinished) return;
+      if (el.scrollHeight <= el.clientHeight + 360) {
+        this.loadMoreLikedSongDetails();
+      }
     },
     handleVirtualListScroll(payload = {}) {
       if (this.virtualScrollFrame) return;
@@ -1647,7 +1827,10 @@ export default {
   width: 100%;
 
   &.is-grid {
-    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    grid-template-columns: repeat(
+      var(--library-grid-columns, 4),
+      minmax(0, 1fr)
+    );
   }
 
   &.is-list {
@@ -1674,7 +1857,10 @@ export default {
 
   &.is-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    grid-template-columns: repeat(
+      var(--library-grid-columns, 4),
+      minmax(0, 1fr)
+    );
     gap: 18px;
     padding-bottom: 18px;
   }
@@ -1741,6 +1927,7 @@ export default {
   color: var(--color-text);
   content-visibility: auto;
   contain-intrinsic-size: 220px 260px;
+  will-change: transform;
   transition: background 160ms ease, transform 160ms ease;
   -webkit-app-region: no-drag;
 
