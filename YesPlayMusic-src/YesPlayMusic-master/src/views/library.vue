@@ -628,7 +628,7 @@ export default {
       virtualScrollFrame: null,
       restorePositionFrame: null,
       libraryGridResizeFrame: null,
-      libraryCardLayoutRects: {},
+      libraryCardAnimations: [],
       libraryPositionMemory: {},
       libraryGridColumnCount: 4,
     };
@@ -871,7 +871,6 @@ export default {
   mounted() {
     this.$nextTick(() => {
       this.updateVirtualGridMetrics();
-      this.rememberLibraryCardLayout();
     });
     window.addEventListener('resize', this.scheduleVirtualGridMetricsUpdate, {
       passive: true,
@@ -899,6 +898,7 @@ export default {
     if (this.libraryGridResizeFrame) {
       window.cancelAnimationFrame(this.libraryGridResizeFrame);
     }
+    this.cancelLibraryCardAnimations();
     window.removeEventListener('resize', this.scheduleVirtualGridMetricsUpdate);
     window.clearTimeout(this._libraryProgressTimer);
     window.clearTimeout(this._likedSongLoadTimer);
@@ -923,51 +923,48 @@ export default {
       const minCardWidth = window.innerWidth <= 700 ? 150 : 164;
       const gap = window.innerWidth <= 700 ? 14 : 18;
       const columns = Math.max(1, Math.floor((width + gap) / (minCardWidth + gap)));
-      const previousRects = Object.keys(this.libraryCardLayoutRects || {}).length
-        ? this.libraryCardLayoutRects
-        : this.captureLibraryCardRects();
       if (columns !== this.libraryGridColumnCount) {
+        const previousRects = this.captureLibraryCardRects();
         this.cancelLibraryCardAnimations();
         this.libraryGridColumnCount = columns;
         this.$nextTick(() => {
           this.animateLibraryCardLayout(previousRects);
-          this.rememberLibraryCardLayout();
           this.restoreActiveVirtualOffset(this.currentVirtualOffset);
         });
-        return;
       }
-      this.$nextTick(() => {
-        this.animateLibraryCardLayout(previousRects);
-        this.rememberLibraryCardLayout();
-      });
     },
     captureLibraryCardRects() {
       if (this.viewMode !== 'grid') return {};
       const cards = this.$el
         ? this.$el.querySelectorAll('.library-card[data-library-key]')
         : [];
-      return Array.from(cards).reduce((rects, card) => {
+      const maxCapturedCards = 72;
+      const rects = {};
+      let capturedCount = 0;
+      for (const card of Array.from(cards)) {
+        if (capturedCount >= maxCapturedCards) break;
         const rect = card.getBoundingClientRect();
-        if (!this.isRectNearViewport(rect)) return rects;
-        rects[card.dataset.libraryKey] = rect;
-        return rects;
-      }, {});
+        if (!this.isRectNearViewport(rect)) continue;
+        rects[card.dataset.libraryKey] = {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        };
+        capturedCount += 1;
+      }
+      return rects;
     },
     isRectNearViewport(rect) {
       const margin = window.innerHeight || 720;
       return rect.bottom >= -margin && rect.top <= margin * 2;
     },
-    rememberLibraryCardLayout() {
-      this.libraryCardLayoutRects = this.captureLibraryCardRects();
-    },
     cancelLibraryCardAnimations() {
-      const cards = this.$el
-        ? this.$el.querySelectorAll('.library-card[data-library-key]')
-        : [];
-      Array.from(cards).forEach(card => {
-        if (!card.getAnimations) return;
-        card.getAnimations().forEach(animation => animation.cancel());
+      this.libraryCardAnimations.forEach(({ animation, card }) => {
+        animation.cancel();
+        if (card) card.style.willChange = '';
       });
+      this.libraryCardAnimations = [];
     },
     animateLibraryCardLayout(previousRects = {}) {
       if (this.viewMode !== 'grid') return;
@@ -980,21 +977,18 @@ export default {
         const current = card.getBoundingClientRect();
         const deltaX = previous.left - current.left;
         const deltaY = previous.top - current.top;
-        const scaleX = current.width > 0 ? previous.width / current.width : 1;
-        const scaleY = current.height > 0 ? previous.height / current.height : 1;
+        const rawScale = current.width > 0 ? previous.width / current.width : 1;
+        const scale = clamp(rawScale, 0.72, 1.38);
         const moved = Math.abs(deltaX) >= 0.5 || Math.abs(deltaY) >= 0.5;
-        const resized =
-          Math.abs(scaleX - 1) >= 0.01 || Math.abs(scaleY - 1) >= 0.01;
+        const resized = Math.abs(scale - 1) >= 0.025;
         if (!moved && !resized) return;
-        if (card.getAnimations) {
-          card.getAnimations().forEach(animation => animation.cancel());
-        }
         if (card.animate) {
           const distance = Math.hypot(deltaX, deltaY);
-          card.animate(
+          card.style.willChange = 'transform';
+          const animation = card.animate(
             [
               {
-                transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scaleX}, ${scaleY})`,
+                transform: `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scale})`,
                 transformOrigin: 'top left',
               },
               {
@@ -1003,10 +997,20 @@ export default {
               },
             ],
             {
-              duration: clamp(240 + distance * 0.12, 260, 420),
+              duration: clamp(180 + distance * 0.08, 200, 320),
               easing: 'cubic-bezier(0.22, 0.9, 0.25, 1)',
             }
           );
+          const animationRecord = { animation, card };
+          const cleanup = () => {
+            card.style.willChange = '';
+            this.libraryCardAnimations = this.libraryCardAnimations.filter(
+              record => record !== animationRecord
+            );
+          };
+          animation.addEventListener('finish', cleanup, { once: true });
+          animation.addEventListener('cancel', cleanup, { once: true });
+          this.libraryCardAnimations.push(animationRecord);
         }
       });
     },
@@ -2080,7 +2084,6 @@ export default {
   color: var(--color-text);
   content-visibility: auto;
   contain-intrinsic-size: 220px 260px;
-  will-change: transform;
   transition: background 160ms ease, transform 160ms ease;
   -webkit-app-region: no-drag;
 
