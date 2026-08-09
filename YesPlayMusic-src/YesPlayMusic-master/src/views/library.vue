@@ -1,380 +1,758 @@
-﻿<template>
-  <div v-show="show" ref="library">
+<template>
+  <div v-show="show" ref="library" class="library-page">
     <div v-if="!hasLibraryProfile" class="library-unavailable">
       <h1>音乐库暂不可用</h1>
       <p>
-        已检测到 Netease_url Cookie
-        登录态，会员解析和下载功能可继续使用；但当前没有拿到网易云账号资料，无法读取音乐库内容。
+        当前没有拿到网易云账号资料，无法读取音乐库内容。会员解析和下载功能仍可继续使用。
       </p>
       <div class="actions">
-        <button @click="$router.push({ path: '/settings' })"
-          >检查账号登录</button
-        >
-        <button @click="$router.push({ path: '/downloads' })">前往下载</button>
+        <button type="button" @click="$router.push({ path: '/settings' })">
+          检查账号登录
+        </button>
+        <button type="button" @click="$router.push({ path: '/downloads' })">
+          前往下载
+        </button>
       </div>
     </div>
 
-    <template v-else>
-      <h1>
-        <img
-          class="avatar"
-          :src="data.user.avatarUrl | resizeImage"
-          loading="lazy"
-        />{{ data.user.nickname }}{{ $t('library.sLibrary') }}
-      </h1>
-      <div class="section-one">
-        <div class="liked-songs" @click="goToLikedSongsList">
-          <div class="top">
-            <p>
-              <span
-                v-for="(line, index) in pickedLyric"
-                v-show="line !== ''"
-                :key="`${line}${index}`"
-                >{{ line }}<br
-              /></span>
-            </p>
+    <main v-else class="library-workspace">
+      <aside class="library-rail" aria-label="音乐库分类">
+        <h1 class="rail-title">
+          <svg-icon icon-class="fm" />
+          音乐库
+        </h1>
+        <div class="rail-group">
+          <p class="rail-label">收藏内容</p>
+          <button
+            v-for="option in filterOptions"
+            :key="option.type"
+            class="rail-item"
+            :class="{ active: flowType === option.type }"
+            type="button"
+            :aria-label="`${option.label}，${option.count} 项`"
+            :aria-current="flowType === option.type ? 'true' : null"
+            @click="selectFlowType(option.type)"
+          >
+            <svg-icon :icon-class="sidebarSwitchIcon(option.type)" />
+            <strong>{{ option.label }}</strong>
+            <span class="rail-count">{{ option.count }}</span>
+          </button>
+        </div>
+        <div class="rail-status">
+          <div class="rail-mode-switch" aria-label="音乐库模式">
+            <span :class="{ active: libraryMode === 'grid' }">新界面</span>
+            <label class="switch" title="Cover Flow">
+              <input
+                type="checkbox"
+                :checked="libraryMode === 'coverflow'"
+                :aria-label="
+                  libraryMode === 'coverflow'
+                    ? '切换到新界面'
+                    : '切换到 Cover Flow'
+                "
+                @change="
+                  $event.target.checked
+                    ? openCoverFlowMode()
+                    : (libraryMode = 'grid')
+                "
+              />
+              <span class="slider"></span>
+            </label>
+            <span :class="{ active: libraryMode === 'coverflow' }">
+              Cover Flow
+            </span>
           </div>
-          <div class="bottom">
-            <div class="titles">
-              <div class="title">{{ $t('library.likedSongs') }}</div>
-              <div class="sub-title">
-                {{ liked.songs.length }} {{ $t('common.songs') }}
+          <div class="rail-status-row">
+            <span>全部项目</span>
+            <strong>{{ activeItems.length }}</strong>
+          </div>
+          <div class="rail-status-row">
+            <span>当前视图</span>
+            <strong>{{ viewMode === 'grid' ? '网格' : '列表' }}</strong>
+          </div>
+        </div>
+      </aside>
+
+      <section
+        ref="libraryContent"
+        class="library-content"
+        :class="{ 'is-list-layout': libraryMode === 'grid' && viewMode === 'list' }"
+        @scroll.passive="handleLibraryScroll"
+      >
+        <div class="content-head">
+          <div>
+            <h2>{{ activeFilterLabel }}</h2>
+            <p>{{ activeFilterDescription }}</p>
+          </div>
+          <div class="content-tools">
+            <label class="library-search">
+              <svg-icon icon-class="search" />
+              <input
+                v-model.trim="searchKeyword"
+                type="search"
+                placeholder="搜索音乐库"
+                autocomplete="off"
+                aria-label="搜索音乐库"
+              />
+            </label>
+            <select v-model="sortMode" class="sort-select" aria-label="排序方式">
+              <option value="recent">最近添加</option>
+              <option value="name">名称</option>
+              <option value="artist">艺人</option>
+            </select>
+            <div class="view-switch" aria-label="视图切换">
+              <button
+                class="icon-button"
+                :class="{ active: viewMode === 'grid' }"
+                type="button"
+                title="网格视图"
+                aria-label="网格视图"
+                :aria-pressed="viewMode === 'grid' ? 'true' : 'false'"
+                @click="viewMode = 'grid'"
+              >
+                <svg-icon icon-class="fm" />
+              </button>
+              <button
+                class="icon-button"
+                :class="{ active: viewMode === 'list' }"
+                type="button"
+                title="列表视图"
+                aria-label="列表视图"
+                :aria-pressed="viewMode === 'list' ? 'true' : 'false'"
+                @click="viewMode = 'list'"
+              >
+                <svg-icon icon-class="list" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <template v-if="libraryMode === 'grid'">
+        <div class="summary-strip" aria-label="音乐库摘要">
+          <div
+            v-for="option in filterOptions"
+            :key="`summary-${option.type}`"
+            class="summary-item"
+          >
+            <span>{{ option.label }}</span>
+            <strong>{{ option.count }}</strong>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <h3>{{ searchKeyword ? '搜索结果' : '最近收藏' }}</h3>
+          <button
+            class="play-all-button"
+            type="button"
+            :disabled="filteredItems.length === 0"
+            @click="playAll"
+          >
+            <svg-icon icon-class="play" />
+            播放全部
+          </button>
+        </div>
+
+        <TrackList
+          v-if="showTrackListView"
+          class="library-track-list"
+          :id="data.likedSongPlaylistID"
+          :tracks="filteredTrackListTracks"
+          type="playlist"
+          item-key="id"
+        />
+
+        <div
+          v-else-if="filteredItems.length > 0"
+          class="library-items"
+          :class="`is-${viewMode}`"
+        >
+          <article
+            v-for="item in filteredItems"
+            :key="item.key"
+            class="library-card"
+            :class="`is-${item.type}`"
+            tabindex="0"
+            @dblclick="activateItem(item)"
+            @keydown.enter.prevent="activateItem(item)"
+          >
+            <div class="card-cover-wrap" @click="activateItem(item)">
+              <ProgressiveImage
+                v-if="item.cover"
+                class="card-cover"
+                :src="coverImageSrc(item, 640)"
+                :alt="item.title"
+                img-class="card-cover-image"
+                loader-variant="mosaic"
+                loading="lazy"
+                :image-style="{
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: 'inherit',
+                }"
+                :keep-preview-fallback="true"
+              />
+              <div v-else class="card-cover-missing" aria-hidden="true">
+                <svg-icon :icon-class="sidebarSwitchIcon(flowType)" />
+              </div>
+              <button
+                class="card-play icon-button"
+                type="button"
+                :title="`播放${item.title}`"
+                :aria-label="`播放${item.title}`"
+                @click.stop="playItem(item)"
+              >
+                <svg-icon icon-class="play" />
+              </button>
+            </div>
+
+            <div class="card-meta">
+              <strong class="card-title" :title="item.title">{{
+                item.title
+              }}</strong>
+              <span class="card-subtitle" :title="item.meta">{{
+                item.meta
+              }}</span>
+              <div class="card-actions">
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  :class="{ active: isLikedTrack(item.track) }"
+                  :title="isLikedTrack(item.track) ? '取消喜欢' : '喜欢'"
+                  :aria-label="isLikedTrack(item.track) ? '取消喜欢' : '喜欢'"
+                  @click.stop="toggleLike(item.track)"
+                >
+                  <svg-icon
+                    :icon-class="isLikedTrack(item.track) ? 'heart-solid' : 'heart'"
+                  />
+                </button>
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  title="加入播放队列"
+                  aria-label="加入播放队列"
+                  @click.stop="queueItem(item)"
+                >
+                  <svg-icon icon-class="list" />
+                </button>
+                <button
+                  v-if="item.type === 'track'"
+                  class="icon-button"
+                  type="button"
+                  title="加入歌单"
+                  aria-label="加入歌单"
+                  @click.stop="addTrackToPlaylist(item.track)"
+                >
+                  <svg-icon icon-class="plus" />
+                </button>
+                <button
+                  class="icon-button"
+                  type="button"
+                  title="更多操作"
+                  aria-label="更多操作"
+                  @click.stop="openItemMenu($event, item)"
+                >
+                  <svg-icon icon-class="more" />
+                </button>
               </div>
             </div>
-            <button @click.stop="openPlayModeTabMenu">
-              <svg-icon icon-class="play" />
+          </article>
+        </div>
+
+        <div
+          v-else-if="flowType === 'likedTracks' && liked.songsWithDetailsLoading"
+          class="load-more-state"
+        >
+          正在加载红心单曲
+        </div>
+
+        <div v-else class="empty-state">
+          <strong>{{ searchKeyword ? '没有匹配的音乐库项目' : activeFilterLabel }}</strong>
+          <span>{{
+            searchKeyword ? '试试其他关键词' : '这里还没有可展示的收藏内容'
+          }}</span>
+        </div>
+
+        <div
+          v-if="
+            filteredItems.length > 0 &&
+            liked.songsWithDetailsLoading &&
+            flowType === 'likedTracks'
+          "
+          class="load-more-state"
+        >
+          正在加载更多红心单曲
+        </div>
+        <div v-else-if="flowType === 'likedTracks' && !liked.songsWithDetailsFinished" class="load-more-state">
+          向下滚动加载更多
+        </div>
+        </template>
+
+        <section
+          v-else
+          class="library-coverflow-mode"
+          aria-label="音乐库 Cover Flow"
+          @wheel.prevent="onCoverFlowWheel"
+        >
+          <div v-if="filteredItems.length > 0" class="coverflow-stage">
+            <button
+              class="coverflow-step coverflow-step-prev"
+              type="button"
+              title="上一项"
+              aria-label="上一项"
+              :disabled="coverFlowIndex <= 0"
+              @click="stepCoverFlow(-1)"
+            >
+              <svg-icon icon-class="arrow-left" />
+            </button>
+            <div class="coverflow-strip">
+              <article
+                v-for="entry in visibleCoverFlowItems"
+                :key="entry.item.key"
+                class="coverflow-card"
+                :class="{ 'is-active': entry.offset === 0 }"
+                :style="coverFlowCardStyle(entry.offset)"
+                tabindex="0"
+                @click="selectCoverFlowIndex(entry.index)"
+                @keydown.enter.prevent="selectCoverFlowIndex(entry.index)"
+              >
+                <div class="coverflow-cover" @dblclick.stop="activateItem(entry.item)">
+                  <ProgressiveImage
+                    v-if="entry.item.cover"
+                    class="coverflow-image"
+                    :src="coverImageSrc(entry.item, 640)"
+                    :alt="entry.item.title"
+                    img-class="coverflow-image-tag"
+                    loader-variant="mosaic"
+                    loading="lazy"
+                    :image-style="{
+                      width: '100%',
+                      height: '100%',
+                      borderRadius: 'inherit',
+                    }"
+                    :keep-preview-fallback="true"
+                  />
+                  <div v-else class="coverflow-missing" aria-hidden="true">
+                    <svg-icon :icon-class="sidebarSwitchIcon(flowType)" />
+                  </div>
+                  <button
+                    v-if="entry.offset === 0"
+                    class="coverflow-play icon-button"
+                    type="button"
+                    title="播放"
+                    aria-label="播放"
+                    @click.stop="playItem(entry.item)"
+                  >
+                    <svg-icon icon-class="play" />
+                  </button>
+                </div>
+              </article>
+            </div>
+            <button
+              class="coverflow-step coverflow-step-next"
+              type="button"
+              title="下一项"
+              aria-label="下一项"
+              :disabled="coverFlowIndex >= filteredItems.length - 1"
+              @click="stepCoverFlow(1)"
+            >
+              <svg-icon icon-class="arrow-right" />
             </button>
           </div>
-        </div>
-        <div class="songs">
-          <TrackList
-            :id="liked.playlists.length > 0 ? liked.playlists[0].id : 0"
-            :tracks="liked.songsWithDetails"
-            :column-number="3"
-            type="tracklist"
-            dbclick-track-func="playPlaylistByID"
-          />
-        </div>
-      </div>
 
-      <div class="section-two">
-        <div class="tabs-row">
-          <div class="tabs">
-            <div
-              class="tab dropdown"
-              :class="{ active: currentTab === 'playlists' }"
-              @click="updateCurrentTab('playlists')"
-            >
-              <span class="text">{{
-                {
-                  all: $t('contextMenu.allPlaylists'),
-                  mine: $t('contextMenu.minePlaylists'),
-                  liked: $t('contextMenu.likedPlaylists'),
-                }[playlistFilter]
-              }}</span>
-              <span class="icon" @click.stop="openPlaylistTabMenu"
-                ><svg-icon icon-class="dropdown"
-              /></span>
-            </div>
-            <div
-              class="tab"
-              :class="{ active: currentTab === 'albums' }"
-              @click="updateCurrentTab('albums')"
-            >
-              {{ $t('library.albums') }}
-            </div>
-            <div
-              class="tab"
-              :class="{ active: currentTab === 'artists' }"
-              @click="updateCurrentTab('artists')"
-            >
-              {{ $t('library.artists') }}
-            </div>
-            <div
-              class="tab"
-              :class="{ active: currentTab === 'mvs' }"
-              @click="updateCurrentTab('mvs')"
-            >
-              {{ $t('library.mvs') }}
-            </div>
-            <div
-              class="tab"
-              :class="{ active: currentTab === 'cloudDisk' }"
-              @click="updateCurrentTab('cloudDisk')"
-            >
-              {{ $t('library.cloudDisk') }}
-            </div>
-            <div
-              class="tab"
-              :class="{ active: currentTab === 'playHistory' }"
-              @click="updateCurrentTab('playHistory')"
-            >
-              {{ $t('library.playHistory.title') }}
+          <div v-if="currentCoverFlowItem" class="coverflow-info">
+            <strong>{{ currentCoverFlowItem.title }}</strong>
+            <span>{{ currentCoverFlowItem.meta }}</span>
+            <div class="coverflow-actions">
+              <button type="button" title="播放" aria-label="播放" @click="playItem(currentCoverFlowItem)">
+                <svg-icon icon-class="play" />
+              </button>
+              <button type="button" title="加入播放队列" aria-label="加入播放队列" @click="queueItem(currentCoverFlowItem)">
+                <svg-icon icon-class="list" />
+              </button>
+              <button
+                v-if="currentCoverFlowItem.type === 'track'"
+                type="button"
+                title="加入歌单"
+                aria-label="加入歌单"
+                @click="addTrackToPlaylist(currentCoverFlowItem.track)"
+              >
+                <svg-icon icon-class="plus" />
+              </button>
+              <button type="button" title="打开详情" aria-label="打开详情" @click="openItem(currentCoverFlowItem)">
+                <svg-icon icon-class="more" />
+              </button>
             </div>
           </div>
-          <button
-            v-show="currentTab === 'playlists'"
-            class="tab-button"
-            @click="openAddPlaylistModal"
-            ><svg-icon icon-class="plus" />{{ $t('library.newPlayList') }}
-          </button>
-          <button
-            v-show="currentTab === 'cloudDisk'"
-            class="tab-button"
-            @click="selectUploadFiles"
-            ><svg-icon icon-class="arrow-up-alt" />{{
-              $t('library.uploadSongs')
-            }}
-          </button>
-        </div>
 
-        <div v-show="currentTab === 'playlists'">
-          <div v-if="liked.playlists.length > 1">
-            <CoverRow
-              :items="filterPlaylists"
-              type="playlist"
-              sub-text="creator"
-              :show-play-button="true"
-            />
+          <div v-else class="empty-state">
+            <strong>{{ activeFilterLabel }}</strong>
+            <span>这里还没有可展示的收藏内容</span>
           </div>
-        </div>
+        </section>
+      </section>
+    </main>
 
-        <div v-show="currentTab === 'albums'">
-          <CoverRow
-            :items="liked.albums"
-            type="album"
-            sub-text="artist"
-            :show-play-button="true"
-          />
-        </div>
-
-        <div v-show="currentTab === 'artists'">
-          <CoverRow
-            :items="liked.artists"
-            type="artist"
-            :show-play-button="true"
-          />
-        </div>
-
-        <div v-show="currentTab === 'mvs'">
-          <MvRow :mvs="liked.mvs" />
-        </div>
-
-        <div v-show="currentTab === 'cloudDisk'">
-          <TrackList
-            :id="-8"
-            :tracks="liked.cloudDisk"
-            :column-number="3"
-            type="cloudDisk"
-            dbclick-track-func="playCloudDisk"
-            :extra-context-menu-item="['removeTrackFromCloudDisk']"
-          />
-        </div>
-
-        <div v-show="currentTab === 'playHistory'">
-          <button
-            :class="{
-              'playHistory-button': true,
-              'playHistory-button--selected': playHistoryMode === 'week',
-            }"
-            @click="playHistoryMode = 'week'"
-          >
-            {{ $t('library.playHistory.week') }}
-          </button>
-          <button
-            :class="{
-              'playHistory-button': true,
-              'playHistory-button--selected': playHistoryMode === 'all',
-            }"
-            @click="playHistoryMode = 'all'"
-          >
-            {{ $t('library.playHistory.all') }}
-          </button>
-          <TrackList
-            :tracks="playHistoryList"
-            :column-number="1"
-            type="tracklist"
-          />
-        </div>
+    <ContextMenu ref="itemMenu">
+      <div class="item" @click="playSelectedItem">播放</div>
+      <div class="item" @click="queueSelectedItem">加入播放队列</div>
+      <div
+        v-if="selectedItem && selectedItem.type === 'track'"
+        class="item"
+        @click="toggleSelectedLike"
+      >
+        {{ selectedItem && isLikedTrack(selectedItem.track) ? '取消喜欢' : '喜欢' }}
       </div>
-
-      <input
-        ref="cloudDiskUploadInput"
-        type="file"
-        style="display: none"
-        @change="uploadSongToCloudDisk"
-      />
-
-      <ContextMenu ref="playlistTabMenu">
-        <div class="item" @click="changePlaylistFilter('all')">{{
-          $t('contextMenu.allPlaylists')
-        }}</div>
-        <hr />
-        <div class="item" @click="changePlaylistFilter('mine')">{{
-          $t('contextMenu.minePlaylists')
-        }}</div>
-        <div class="item" @click="changePlaylistFilter('liked')">{{
-          $t('contextMenu.likedPlaylists')
-        }}</div>
-      </ContextMenu>
-
-      <ContextMenu ref="playModeTabMenu">
-        <div class="item" @click="playLikedSongs">{{
-          $t('library.likedSongs')
-        }}</div>
-        <hr />
-        <div class="item" @click="playIntelligenceList">{{
-          $t('contextMenu.cardiacMode')
-        }}</div>
-      </ContextMenu>
-    </template>
+      <div
+        v-if="selectedItem && selectedItem.type === 'track'"
+        class="item"
+        @click="addTrackToPlaylist(selectedItem.track)"
+      >
+        加入歌单
+      </div>
+      <div
+        v-if="selectedItem && selectedItem.type !== 'track'"
+        class="item"
+        @click="openSelectedItem"
+      >
+        打开详情
+      </div>
+    </ContextMenu>
   </div>
 </template>
 
 <script>
 import { mapActions, mapMutations, mapState } from 'vuex';
-import { randomNum, dailyTask } from '@/utils/common';
-import { isLooseLoggedIn, setNeteaseUrlLoginState } from '@/utils/auth';
-import { getNeteaseUrlLoginStatus } from '@/api/neteaseUrl';
-import { uploadSong } from '@/api/user';
-import { getLyric } from '@/api/track';
 import NProgress from 'nprogress';
-import locale from '@/locale';
-
+import {
+  isAccountLoggedIn,
+  setNeteaseUrlLoginState,
+} from '@/utils/auth';
+import { getNeteaseUrlLoginStatus } from '@/api/neteaseUrl';
+import { getAlbum } from '@/api/album';
+import { getPlaylistDetail } from '@/api/playlist';
+import { getTrackDetail } from '@/api/track';
+import { resizeImageUrl } from '@/utils/image';
+import ProgressiveImage from '@/components/ProgressiveImage.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import TrackList from '@/components/TrackList.vue';
-import CoverRow from '@/components/CoverRow.vue';
-import SvgIcon from '@/components/SvgIcon.vue';
-import MvRow from '@/components/MvRow.vue';
+import { dailyTask } from '@/utils/common';
 
-/**
- * Pick the lyric part from a string formed in `[timecode] lyric`.
- *
- * @param {string} rawLyric The raw lyric string formed in `[timecode] lyric`
- * @returns {string} The lyric part
- */
-function extractLyricPart(rawLyric) {
-  return rawLyric.split(']').pop().trim();
+const FLOW_FILTER_TYPES = {
+  likedTracks: {
+    label: '红心单曲',
+    description: '按最近喜欢的顺序浏览你的音乐收藏',
+  },
+  likedAlbums: {
+    label: '收藏专辑',
+    description: '集中查看你收藏过的专辑',
+  },
+  likedPlaylists: {
+    label: '收藏歌单',
+    description: '集中查看你保存到音乐库的歌单',
+  },
+};
+
+const RADAR_MASK_VARIANTS = [
+  'radar-style-dither',
+  'radar-style-terminal',
+  'radar-style-aurora',
+  'radar-style-pixelsnow',
+  'radar-style-plasma',
+];
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
 }
 
 export default {
   name: 'Library',
-  components: { SvgIcon, CoverRow, TrackList, MvRow, ContextMenu },
+  components: {
+    ProgressiveImage,
+    ContextMenu,
+    TrackList,
+  },
   data() {
     return {
       show: false,
-      likedSongs: [],
-      lyric: undefined,
-      currentTab: 'playlists',
-      playHistoryMode: 'week',
+      flowType: 'likedTracks',
+      libraryMode: 'grid',
+      viewMode: 'grid',
+      sortMode: 'recent',
+      searchKeyword: '',
+      selectedItem: null,
+      coverFlowIndex: 0,
+      likedSongLoadPromise: null,
+      libraryDataPromise: null,
+      libraryDataLoaded: false,
+      libraryBackgroundLoadPromise: null,
+      libraryBackgroundDataLoaded: false,
+      scrollFrame: null,
+      restorePositionFrame: null,
+      libraryPositionMemory: {},
     };
   },
   computed: {
-    ...mapState(['data', 'liked']),
-    /**
-     * @returns {string[]}
-     */
-    pickedLyric() {
-      /** @type {string?} */
-      const lyric = this.lyric;
-
-      // Returns [] if we got no lyrics.
-      if (!lyric) return [];
-
-      const lyricLine = lyric
-        .split('\n')
-        .filter(line => !line.includes('作词') && !line.includes('作曲'));
-
-      // Pick 3 or fewer lyrics based on the lyric lines.
-      const lyricsToPick = Math.min(lyricLine.length, 3);
-
-      // The upperBound of the lyric line to pick
-      const randomUpperBound = lyricLine.length - lyricsToPick;
-      const startLyricLineIndex = randomNum(0, randomUpperBound - 1);
-
-      // Pick lyric lines to render.
-      return lyricLine
-        .slice(startLyricLineIndex, startLyricLineIndex + lyricsToPick)
-        .map(extractLyricPart);
-    },
-    playlistFilter() {
-      return this.data.libraryPlaylistFilter || 'all';
-    },
+    ...mapState(['data', 'liked', 'player']),
     hasLibraryProfile() {
-      return Boolean(this.data.user?.userId);
+      return Boolean(this.data.user && this.data.user.userId);
     },
-    filterPlaylists() {
-      const playlists = this.liked.playlists.slice(1);
-      const userId = this.data.user.userId;
-      if (this.playlistFilter === 'mine') {
-        return playlists.filter(p => p.creator.userId === userId);
-      } else if (this.playlistFilter === 'liked') {
-        return playlists.filter(p => p.creator.userId !== userId);
-      }
-      return playlists;
+    likedTrackItems() {
+      return (this.liked.songsWithDetails || []).map((track, index) => {
+        const album = track.al || track.album || {};
+        const artist = this.formatArtists(track.ar || track.artists);
+        return {
+          key: `track-${track.id}`,
+          id: track.id,
+          type: 'track',
+          order: index,
+          title: track.name || '未命名单曲',
+          meta: [artist, album.name].filter(Boolean).join(' · '),
+          artist,
+          cover: album.picUrl || album.coverImgUrl || '',
+          date: track.publishTime || track.album?.publishTime || 0,
+          track,
+        };
+      });
     },
-    playHistoryList() {
-      if (this.show && this.playHistoryMode === 'week') {
-        return this.liked.playHistory.weekData;
+    likedAlbumItems() {
+      return (this.liked.albums || []).map((album, index) => {
+        const artist = this.formatArtists(album.artists || [album.artist]);
+        return {
+          key: `album-${album.id}`,
+          id: album.id,
+          type: 'album',
+          order: index,
+          title: album.name || '未命名专辑',
+          meta: [artist, album.size ? `${album.size} 首` : '', this.formatYear(album.publishTime)]
+            .filter(Boolean)
+            .join(' · '),
+          artist,
+          cover: album.picUrl || album.coverImgUrl || '',
+          date: album.publishTime || 0,
+          source: album,
+        };
+      });
+    },
+    likedPlaylistItems() {
+      const userId = this.data.user && this.data.user.userId;
+      return (this.liked.playlists || [])
+        .slice(1)
+        .filter(playlist => (playlist.creator || {}).userId !== userId)
+        .map((playlist, index) => ({
+          key: `playlist-${playlist.id}`,
+          id: playlist.id,
+          type: 'playlist',
+          order: index,
+          title: playlist.name || '未命名歌单',
+          meta: [
+            playlist.creator && playlist.creator.nickname,
+            playlist.trackCount ? `${playlist.trackCount} 首` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          artist: playlist.creator && playlist.creator.nickname,
+          cover: playlist.coverImgUrl || playlist.picUrl || '',
+          date: playlist.updateTime || 0,
+          source: playlist,
+        }));
+    },
+    filterOptions() {
+      return Object.keys(FLOW_FILTER_TYPES).map(type => ({
+        type,
+        label: FLOW_FILTER_TYPES[type].label,
+        count:
+          type === 'likedAlbums'
+            ? this.likedAlbumItems.length
+            : type === 'likedPlaylists'
+            ? this.likedPlaylistItems.length
+            : this.likedTrackItems.length,
+      }));
+    },
+    activeFilterLabel() {
+      return FLOW_FILTER_TYPES[this.flowType].label;
+    },
+    activeFilterDescription() {
+      return FLOW_FILTER_TYPES[this.flowType].description;
+    },
+    activeItems() {
+      if (this.flowType === 'likedAlbums') return this.likedAlbumItems;
+      if (this.flowType === 'likedPlaylists') return this.likedPlaylistItems;
+      return this.likedTrackItems;
+    },
+    showTrackListView() {
+      return (
+        this.libraryMode === 'grid' &&
+        this.viewMode === 'list' &&
+        this.flowType === 'likedTracks' &&
+        this.filteredTrackListTracks.length > 0
+      );
+    },
+    filteredTrackListTracks() {
+      if (this.flowType !== 'likedTracks') return [];
+      return this.filteredItems.map(item => item.track).filter(Boolean);
+    },
+    filteredItems() {
+      const keyword = this.searchKeyword.toLowerCase();
+      const items = this.activeItems.filter(item => {
+        if (!keyword) return true;
+        return `${item.title} ${item.meta}`.toLowerCase().includes(keyword);
+      });
+      return items.slice().sort((a, b) => {
+        if (this.sortMode === 'name') return a.title.localeCompare(b.title);
+        if (this.sortMode === 'artist') {
+          return (a.artist || '').localeCompare(b.artist || '');
+        }
+        if (
+          this.flowType === 'likedTracks' ||
+          this.flowType === 'likedPlaylists'
+        ) {
+          return Number(a.order || 0) - Number(b.order || 0);
+        }
+        return (
+          Number(b.date || 0) - Number(a.date || 0) ||
+          Number(a.order || 0) - Number(b.order || 0)
+        );
+      });
+    },
+    currentCoverFlowItem() {
+      return this.filteredItems[this.coverFlowIndex] || null;
+    },
+    visibleCoverFlowItems() {
+      const entries = [];
+      const total = this.filteredItems.length;
+      if (total === 0) return entries;
+      const center = clamp(this.coverFlowIndex, 0, total - 1);
+      for (let offset = -4; offset <= 4; offset += 1) {
+        const index = center + offset;
+        if (index < 0 || index >= total) continue;
+        entries.push({
+          item: this.filteredItems[index],
+          index,
+          offset,
+        });
       }
-      if (this.show && this.playHistoryMode === 'all') {
-        return this.liked.playHistory.allData;
-      }
-      return [];
+      return entries;
+    },
+  },
+  watch: {
+    flowType(newType, oldType) {
+      this.saveLibraryPosition(oldType, this.libraryMode, this.viewMode);
+      this.searchKeyword = '';
+      this.restoreLibraryPosition(newType, this.libraryMode, this.viewMode);
+    },
+    libraryMode(newMode, oldMode) {
+      this.saveLibraryPosition(this.flowType, oldMode, this.viewMode);
+      this.restoreLibraryPosition(this.flowType, newMode, this.viewMode);
+    },
+    viewMode(newMode, oldMode) {
+      this.saveLibraryPosition(this.flowType, this.libraryMode, oldMode);
+      this.restoreLibraryPosition(this.flowType, this.libraryMode, newMode);
+    },
+    filteredItems(newItems) {
+      this.coverFlowIndex = clamp(
+        this.coverFlowIndex,
+        0,
+        Math.max(newItems.length - 1, 0)
+      );
     },
   },
   created() {
-    setTimeout(() => {
+    this._libraryProgressTimer = window.setTimeout(() => {
       if (!this.show) NProgress.start();
     }, 1000);
     this.loadData();
   },
   activated() {
-    this.$parent.$refs.scrollbar.restorePosition();
-    this.loadData();
+    if (!this.libraryDataLoaded) this.loadData();
     dailyTask();
+    this.$nextTick(this.restoreLibraryPosition);
+  },
+  deactivated() {
+    this.saveLibraryPosition();
+  },
+  beforeDestroy() {
+    this.saveLibraryPosition();
+    if (this.scrollFrame) window.cancelAnimationFrame(this.scrollFrame);
+    if (this.restorePositionFrame) {
+      window.cancelAnimationFrame(this.restorePositionFrame);
+    }
+    window.clearTimeout(this._libraryProgressTimer);
+    window.clearTimeout(this._likedSongLoadTimer);
   },
   methods: {
-    ...mapActions(['showToast']),
-    ...mapMutations(['updateModal', 'updateData']),
+    ...mapActions(['showToast', 'likeATrack']),
+    ...mapMutations(['updateData', 'updateModal']),
     loadData() {
-      const ensureUserProfile = this.data.user?.userId
-        ? Promise.resolve()
-        : this.restoreNeteaseUrlProfile().then(() =>
-            this.$store.dispatch('fetchUserProfile')
-          );
-      ensureUserProfile
+      if (this.libraryDataPromise) return this.libraryDataPromise;
+      if (this.libraryDataLoaded) {
+        this.finishInitialLibraryLoad();
+        return Promise.resolve();
+      }
+
+      const ensureUserProfile =
+        this.data.user && this.data.user.userId
+          ? Promise.resolve()
+          : this.restoreNeteaseUrlProfile().then(() =>
+              this.$store.dispatch('fetchUserProfile')
+            );
+      this.libraryDataPromise = ensureUserProfile
         .then(() => {
-          if (!this.data.user?.userId) {
-            this.clearLibraryData();
-            return Promise.resolve();
-          }
+          this.libraryDataLoaded = true;
+          this.finishInitialLibraryLoad();
+          if (!(this.data.user && this.data.user.userId)) return Promise.resolve();
           return this.$store
             .dispatch('fetchLikedPlaylist')
-            .then(() => this.$store.dispatch('fetchLikedSongsWithDetails'))
-            .then(() => {
-              this.$store.dispatch('fetchLikedSongs');
-              this.$store.dispatch('fetchLikedAlbums');
-              this.$store.dispatch('fetchLikedArtists');
-              this.$store.dispatch('fetchLikedMVs');
-              this.$store.dispatch('fetchCloudDisk');
-              this.$store.dispatch('fetchPlayHistory');
-            });
+            .then(() => this.loadLibraryBackgroundData());
+        })
+        .catch(error => {
+          this.showToast(`音乐库加载失败：${error && error.message ? error.message : error}`);
         })
         .finally(() => {
-          NProgress.done();
-          this.show = true;
-          this.getRandomLyric();
+          this.finishInitialLibraryLoad();
+          this.libraryDataPromise = null;
         });
+      return this.libraryDataPromise;
+    },
+    finishInitialLibraryLoad() {
+      window.clearTimeout(this._libraryProgressTimer);
+      NProgress.done();
+      this.show = true;
+      this.$nextTick(this.restoreLibraryPosition);
+    },
+    loadLibraryBackgroundData() {
+      if (this.libraryBackgroundDataLoaded || this.libraryBackgroundLoadPromise) {
+        return this.libraryBackgroundLoadPromise || Promise.resolve();
+      }
+
+      this.libraryBackgroundLoadPromise = Promise.all([
+        this.$store.dispatch('fetchLikedSongsWithDetails'),
+        this.$store.dispatch('fetchLikedSongs'),
+        this.$store.dispatch('fetchLikedAlbums'),
+        this.$store.dispatch('fetchLikedArtists'),
+        this.$store.dispatch('fetchLikedMVs'),
+        this.$store.dispatch('fetchCloudDisk'),
+        this.$store.dispatch('fetchPlayHistory'),
+      ])
+        .then(() => {
+          this.libraryBackgroundDataLoaded = true;
+        })
+        .finally(() => {
+          this.libraryBackgroundLoadPromise = null;
+        });
+      return this.libraryBackgroundLoadPromise;
     },
     normalizeNeteaseUrlProfile(result = {}) {
       return (
         result.profile ||
         result.account ||
-        result.member?.account_probe?.profile ||
-        result.account_probe?.profile ||
-        result.data?.profile ||
-        result.data?.account ||
+        (result.member &&
+          result.member.account_probe &&
+          result.member.account_probe.profile) ||
+        (result.account_probe && result.account_probe.profile) ||
+        (result.data && result.data.profile) ||
+        (result.data && result.data.account) ||
         {}
       );
     },
@@ -390,101 +768,271 @@ export default {
         })
         .catch(() => Promise.resolve());
     },
-    clearLibraryData() {
-      this.$store.commit('updateLikedXXX', { name: 'songs', data: [] });
-      this.$store.commit('updateLikedXXX', {
-        name: 'songsWithDetails',
-        data: [],
-      });
-      this.$store.commit('updateLikedXXX', { name: 'playlists', data: [] });
-      this.$store.commit('updateLikedXXX', { name: 'albums', data: [] });
-      this.$store.commit('updateLikedXXX', { name: 'artists', data: [] });
-      this.$store.commit('updateLikedXXX', { name: 'mvs', data: [] });
-      this.$store.commit('updateLikedXXX', { name: 'cloudDisk', data: [] });
-      this.$store.commit('updateLikedXXX', {
-        name: 'playHistory',
-        data: { weekData: [], allData: [] },
-      });
+    selectFlowType(type) {
+      if (!FLOW_FILTER_TYPES[type] || type === this.flowType) return;
+      this.flowType = type;
     },
-    playLikedSongs() {
-      this.$store.state.player.playPlaylistByID(
-        this.liked.playlists[0].id,
-        'first',
-        true
+    openCoverFlowMode() {
+      this.libraryMode = 'coverflow';
+      this.coverFlowIndex = clamp(
+        this.coverFlowIndex,
+        0,
+        Math.max(this.filteredItems.length - 1, 0)
       );
     },
-    playIntelligenceList() {
-      this.$store.state.player.playIntelligenceListById(
-        this.liked.playlists[0].id,
-        'first',
-        true
-      );
+    selectCoverFlowIndex(index) {
+      this.coverFlowIndex = clamp(index, 0, Math.max(this.filteredItems.length - 1, 0));
+      this.saveLibraryPosition();
+      if (this.flowType === 'likedTracks') this.loadMoreLikedSongDetailsNearTail();
     },
-    updateCurrentTab(tab) {
-      if (!isLooseLoggedIn() && tab !== 'playlists') {
-        this.showToast(locale.t('toast.needToLogin'));
+    stepCoverFlow(direction) {
+      this.selectCoverFlowIndex(this.coverFlowIndex + direction);
+    },
+    onCoverFlowWheel(event) {
+      const rawDelta =
+        Math.abs(event.deltaY) >= Math.abs(event.deltaX)
+          ? event.deltaY
+          : event.deltaX;
+      const direction = Math.sign(rawDelta);
+      if (direction !== 0) this.stepCoverFlow(direction);
+    },
+    coverFlowCardStyle(offset) {
+      const direction = Math.sign(offset);
+      const amount = Math.abs(offset);
+      return {
+        '--coverflow-x': `${direction * Math.min(420, 170 * amount)}px`,
+        '--coverflow-z': `${-amount * 86}px`,
+        '--coverflow-rotate': `${-direction * Math.min(58, 24 + amount * 8)}deg`,
+        '--coverflow-scale': 1 - Math.min(amount * 0.09, 0.34),
+        '--coverflow-opacity': amount > 3 ? 0.22 : 1 - amount * 0.12,
+        '--coverflow-z-index': 20 - amount,
+      };
+    },
+    sidebarSwitchIcon(type) {
+      if (type === 'likedAlbums') return 'fm';
+      if (type === 'likedPlaylists') return 'list';
+      return 'heart-solid';
+    },
+    coverImageSrc(item, size = 640) {
+      return item && item.cover ? resizeImageUrl(item.cover, size) : '';
+    },
+    formatArtists(artists = []) {
+      if (!Array.isArray(artists)) return (artists && artists.name) || '';
+      return artists
+        .filter(Boolean)
+        .map(artist => artist.name)
+        .filter(Boolean)
+        .join(' / ');
+    },
+    formatYear(timestamp) {
+      if (!timestamp) return '';
+      const year = new Date(timestamp).getFullYear();
+      return Number.isFinite(year) ? String(year) : '';
+    },
+    formatDuration(milliseconds) {
+      const totalSeconds = Math.floor(Number(milliseconds || 0) / 1000);
+      return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+    },
+    isLikedTrack(track) {
+      const id = track && (track.id || track.songId);
+      return Boolean(id && (this.liked.songs || []).includes(id));
+    },
+    activateItem(item) {
+      if (item.type === 'track') {
+        this.playItem(item);
         return;
       }
-      this.currentTab = tab;
-      this.$parent.$refs.main.scrollTo({ top: 375, behavior: 'smooth' });
+      this.openItem(item);
     },
-    goToLikedSongsList() {
-      if (!this.hasLibraryProfile) {
-        this.showToast('Library needs a full NetEase account profile');
-        return;
+    openItem(item) {
+      if (!item) return;
+      if (item.type === 'album') {
+        this.$router.push({ path: `/album/${item.id}` });
+      } else if (item.type === 'playlist') {
+        this.$router.push({ path: `/playlist/${item.id}` });
+      } else if (item.track && item.track.al && item.track.al.id) {
+        this.$router.push({ path: `/album/${item.track.al.id}` });
       }
-      this.$router.push({ path: '/library/liked-songs' });
     },
-    getRandomLyric() {
-      if (this.liked.songs.length === 0) return;
-      getLyric(
-        this.liked.songs[randomNum(0, this.liked.songs.length - 1)]
-      ).then(data => {
-        if (data.lrc !== undefined) {
-          const isInstrumental = data.lrc.lyric
-            .split('\n')
-            .filter(l => l.includes('纯音乐，请欣赏'));
-          if (isInstrumental.length === 0) {
-            this.lyric = data.lrc.lyric;
-          }
+    loadItemTracks(item) {
+      if (!item) return Promise.resolve([]);
+      if (item.type === 'track') return Promise.resolve([item.track]);
+      if (item._tracks) return Promise.resolve(item._tracks);
+
+      const request =
+        item.type === 'album'
+          ? getAlbum(item.id).then(data => data.songs || [])
+          : getPlaylistDetail(item.id, true).then(data => {
+              const playlist = data.playlist || {};
+              const tracks = playlist.tracks || [];
+              const ids = (playlist.trackIds || []).slice(0, 80);
+              if (tracks.length >= ids.length || ids.length === 0) {
+                return tracks.slice(0, 80);
+              }
+              return getTrackDetail(ids.map(track => track.id).join(',')).then(
+                result => result.songs || tracks
+              );
+            });
+
+      return request
+        .then(tracks => {
+          this.$set(item, '_tracks', tracks.filter(Boolean));
+          return item._tracks;
+        })
+        .catch(error => {
+          this.showToast(`曲目加载失败：${error && error.message ? error.message : error}`);
+          return [];
+        });
+    },
+    playItem(item) {
+      this.loadItemTracks(item).then(tracks => {
+        const ids = tracks.map(track => track && (track.id || track.songId)).filter(Boolean);
+        if (ids.length === 0) return;
+        if (item.type === 'album' || item.type === 'playlist') {
+          this.player.replacePlaylist(ids, item.id, item.type, ids[0]);
+        } else {
+          this.player.addTrackToPlayNext(ids[0], true);
         }
       });
     },
-    openAddPlaylistModal() {
-      if (!isLooseLoggedIn()) {
-        this.showToast(locale.t('toast.needToLogin'));
+    queueItem(item) {
+      this.loadItemTracks(item).then(tracks => {
+        const ids = tracks.map(track => track && (track.id || track.songId)).filter(Boolean);
+        ids.forEach(id => this.player.addTrackToPlayNext(id));
+        if (ids.length > 0) this.showToast(`已加入播放队列：${ids.length} 首`);
+      });
+    },
+    playAll() {
+      const items = this.filteredItems;
+      if (items.length === 0) return;
+      if (this.flowType === 'likedTracks') {
+        const ids = items.map(item => item.id).filter(Boolean);
+        this.player.replacePlaylist(ids, 0, 'artist', ids[0]);
+        return;
+      }
+      this.playItem(items[0]);
+    },
+    toggleLike(track) {
+      const id = track && (track.id || track.songId);
+      if (id) this.likeATrack(id);
+    },
+    addTrackToPlaylist(track) {
+      const id = track && (track.id || track.songId);
+      if (!id) return;
+      if (!isAccountLoggedIn()) {
+        this.showToast('需要登录后添加到歌单');
         return;
       }
       this.updateModal({
-        modalName: 'newPlaylistModal',
+        modalName: 'addTrackToPlaylistModal',
         key: 'show',
         value: true,
       });
+      this.updateModal({
+        modalName: 'addTrackToPlaylistModal',
+        key: 'selectedTrackID',
+        value: id,
+      });
     },
-    openPlaylistTabMenu(e) {
-      this.$refs.playlistTabMenu.openMenu(e);
+    openItemMenu(event, item) {
+      this.selectedItem = item;
+      this.$refs.itemMenu.openMenu(event);
     },
-    openPlayModeTabMenu(e) {
-      this.$refs.playModeTabMenu.openMenu(e);
+    closeMenu() {
+      this.selectedItem = null;
     },
-    changePlaylistFilter(type) {
-      this.updateData({ key: 'libraryPlaylistFilter', value: type });
-      window.scrollTo({ top: 375, behavior: 'smooth' });
+    playSelectedItem() {
+      const item = this.selectedItem;
+      this.playItem(item);
     },
-    selectUploadFiles() {
-      this.$refs.cloudDiskUploadInput.click();
+    queueSelectedItem() {
+      const item = this.selectedItem;
+      this.queueItem(item);
     },
-    uploadSongToCloudDisk(e) {
-      const files = e.target.files;
-      uploadSong(files[0]).then(result => {
-        if (result.code === 200) {
-          let newCloudDisk = this.liked.cloudDisk;
-          newCloudDisk.unshift(result.privateCloud);
-          this.$store.commit('updateLikedXXX', {
-            name: 'cloudDisk',
-            data: newCloudDisk,
-          });
+    toggleSelectedLike() {
+      if (this.selectedItem) this.toggleLike(this.selectedItem.track);
+    },
+    openSelectedItem() {
+      if (this.selectedItem) this.openItem(this.selectedItem);
+    },
+    handleLibraryScroll() {
+      if (this.scrollFrame) return;
+      this.scrollFrame = window.requestAnimationFrame(() => {
+        this.scrollFrame = null;
+        const el = this.$refs.libraryContent;
+        this.saveLibraryPosition();
+        if (!el || this.flowType !== 'likedTracks') return;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 560) {
+          this.loadMoreLikedSongDetails();
         }
+      });
+    },
+    loadMoreLikedSongDetails() {
+      if (
+        this.likedSongLoadPromise ||
+        this.liked.songsWithDetailsLoading ||
+        this.liked.songsWithDetailsFinished
+      ) {
+        return;
+      }
+      this.likedSongLoadPromise = this.$store
+        .dispatch('fetchMoreLikedSongsWithDetails')
+        .finally(() => {
+          this.likedSongLoadPromise = null;
+        });
+    },
+    loadMoreLikedSongDetailsNearTail() {
+      if (this.flowType !== 'likedTracks') return;
+      if (this.coverFlowIndex >= this.filteredItems.length - 12) {
+        this.loadMoreLikedSongDetails();
+      }
+    },
+    libraryPositionKey(
+      type = this.flowType,
+      mode = this.libraryMode,
+      view = this.viewMode
+    ) {
+      return `${type}:${mode}:${mode === 'coverflow' ? 'flow' : view}`;
+    },
+    saveLibraryPosition(
+      type = this.flowType,
+      mode = this.libraryMode,
+      view = this.viewMode
+    ) {
+      if (!type || !mode) return;
+      const el = this.$refs.libraryContent;
+      this.$set(
+        this.libraryPositionMemory,
+        this.libraryPositionKey(type, mode, view),
+        {
+          scrollTop: el ? el.scrollTop : 0,
+          coverFlowIndex: this.coverFlowIndex,
+        }
+      );
+    },
+    restoreLibraryPosition(
+      type = this.flowType,
+      mode = this.libraryMode,
+      view = this.viewMode
+    ) {
+      if (this.restorePositionFrame) {
+        window.cancelAnimationFrame(this.restorePositionFrame);
+      }
+      this.$nextTick(() => {
+        this.restorePositionFrame = window.requestAnimationFrame(() => {
+          this.restorePositionFrame = null;
+          const saved =
+            this.libraryPositionMemory[this.libraryPositionKey(type, mode, view)];
+          const maxIndex = Math.max(this.filteredItems.length - 1, 0);
+          this.coverFlowIndex = clamp(
+            saved ? Number(saved.coverFlowIndex) || 0 : 0,
+            0,
+            maxIndex
+          );
+          const el = this.$refs.libraryContent;
+          if (el) el.scrollTop = saved ? Number(saved.scrollTop) || 0 : 0;
+          this.loadMoreLikedSongDetailsNearTail();
+        });
       });
     },
   },
@@ -492,18 +1040,17 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-h1 {
-  font-size: 42px;
+.library-page {
+  height: calc(100vh - var(--navbar-top-offset) - 112px);
+  min-height: 520px;
   color: var(--color-text);
-  display: flex;
-  align-items: center;
-  .avatar {
-    height: 44px;
-    margin-right: 12px;
-    vertical-align: -7px;
-    border-radius: 50%;
-    border: rgba(0, 0, 0, 0.2);
-  }
+  -webkit-app-region: no-drag;
+}
+
+.library-content.is-list-layout {
+  width: 100%;
+  margin-right: 0;
+  overflow-x: hidden;
 }
 
 .library-unavailable {
@@ -512,7 +1059,6 @@ h1 {
   padding: 36px;
   border-radius: 20px;
   background: var(--color-secondary-bg);
-  color: var(--color-text);
   text-align: left;
 
   h1 {
@@ -534,13 +1080,14 @@ h1 {
 
   button {
     padding: 10px 18px;
-    border-radius: 999px;
+    border-radius: 8px;
     background: var(--color-primary-bg);
     color: var(--color-primary);
     font-weight: 700;
-    transition: 0.2s;
+    transition: transform 160ms ease, background 160ms ease;
 
     &:hover {
+      background: var(--color-primary-bg-for-transparent);
       transform: translateY(-1px);
     }
 
@@ -550,194 +1097,1005 @@ h1 {
   }
 }
 
-.section-one {
-  display: flex;
-  margin-top: 24px;
-  .songs {
-    flex: 7;
-    margin-top: 8px;
-    margin-left: 36px;
-    overflow: hidden;
-  }
+.library-workspace {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 28px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.liked-songs {
-  flex: 3;
-  margin-top: 8px;
-  cursor: pointer;
-  border-radius: 16px;
-  padding: 18px 24px;
+.library-rail {
   display: flex;
   flex-direction: column;
-  transition: all 0.4s;
-  box-sizing: border-box;
-
-  background: var(--color-primary-bg);
-
-  .bottom {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    color: var(--color-primary);
-
-    .title {
-      font-size: 24px;
-      font-weight: 700;
-    }
-    .sub-title {
-      font-size: 15px;
-      margin-top: 2px;
-    }
-
-    button {
-      margin-bottom: 2px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 44px;
-      width: 44px;
-      background: var(--color-primary-gradient);
-      border-radius: 50%;
-      transition: 0.2s;
-      box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.2);
-      cursor: default;
-
-      .svg-icon {
-        color: var(--color-primary-bg);
-        margin-left: 4px;
-        height: 16px;
-        width: 16px;
-      }
-      &:hover {
-        transform: scale(1.06);
-        box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.4);
-      }
-      &:active {
-        transform: scale(0.94);
-      }
-    }
-  }
-
-  .top {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    font-size: 14px;
-    opacity: 0.88;
-    color: var(--color-primary);
-    p {
-      margin-top: 2px;
-    }
-  }
+  min-height: 0;
+  padding: 8px 16px 12px 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.section-two {
-  margin-top: 54px;
-  min-height: calc(100vh - 182px);
-}
-
-.tabs-row {
+.rail-title {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
-}
+  gap: 10px;
+  margin: 0 0 24px;
+  font-size: 20px;
+  font-weight: 800;
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 18px;
-  color: var(--color-text);
-  .tab {
-    font-weight: 600;
-    padding: 8px 14px;
-    margin-right: 14px;
-    border-radius: 8px;
-    cursor: pointer;
-    user-select: none;
-    transition: 0.2s;
-    opacity: 0.68;
-    &:hover {
-      opacity: 0.88;
-      background-color: var(--color-secondary-bg);
-    }
-  }
-  .tab.active {
-    opacity: 0.88;
-    background-color: var(--color-secondary-bg);
-  }
-  .tab.dropdown {
-    display: flex;
-    align-items: center;
-    padding: 0;
-    overflow: hidden;
-    .text {
-      padding: 8px 3px 8px 14px;
-    }
-    .icon {
-      height: 100%;
-      display: flex;
-      align-items: center;
-      padding: 0 8px 0 3px;
-      .svg-icon {
-        height: 16px;
-        width: 16px;
-      }
-    }
-  }
-}
-
-button.tab-button {
-  color: var(--color-text);
-  border-radius: 8px;
-  padding: 0 14px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  transition: 0.2s;
-  opacity: 0.68;
-  font-weight: 500;
   .svg-icon {
-    width: 14px;
-    height: 14px;
-    margin-right: 8px;
-  }
-  &:hover {
-    opacity: 1;
-    background: var(--color-secondary-bg);
-  }
-  &:active {
-    opacity: 1;
-    transform: scale(0.92);
+    width: 22px;
+    height: 22px;
+    color: var(--color-primary);
   }
 }
 
-button.playHistory-button {
+.rail-group {
+  display: grid;
+  gap: 5px;
+}
+
+.rail-label {
+  margin: 0 10px 8px;
   color: var(--color-text);
-  border-radius: 8px;
-  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.42;
+}
+
+.rail-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--color-text);
+  opacity: 0.6;
+  text-align: left;
+  transition: color 160ms ease, background-color 160ms ease, opacity 160ms ease;
+  -webkit-app-region: no-drag;
+
+  .svg-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  strong {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover,
+  &:focus-visible,
+  &.active {
+    color: var(--color-text);
+    opacity: 1;
+    background: var(--color-secondary-bg-for-transparent);
+    outline: none;
+  }
+
+  &.active {
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+}
+
+.rail-count {
+  padding-left: 6px;
+  color: var(--color-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.48;
+}
+
+.rail-status {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rail-mode-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
-  margin-right: 4px;
-  transition: 0.2s;
-  opacity: 0.68;
-  font-weight: 500;
-  cursor: pointer;
-  &:hover {
-    opacity: 1;
-    background: var(--color-secondary-bg);
+  min-height: 39px;
+  padding: 0 2px;
+
+  > span {
+    min-width: 0;
+    color: var(--color-text);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    opacity: 0.42;
+    transition: opacity 160ms ease;
+
+    &.active {
+      opacity: 1;
+    }
   }
-  &:active {
-    transform: scale(0.95);
+
+  .switch {
+    font-size: 17px;
+    position: relative;
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 62px;
+    height: 35px;
+  }
+
+  .switch input {
+    opacity: 1;
+    width: 0;
+    height: 0;
+  }
+
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0px;
+    background: #fff;
+    transition: 0.4s;
+    border-radius: 30px;
+    border: 1px solid #ccc;
+  }
+
+  .slider:before {
+    position: absolute;
+    content: '';
+    height: 1.9em;
+    width: 1.9em;
+    border-radius: 16px;
+    left: 1.2px;
+    top: 0;
+    bottom: 0;
+    background-color: white;
+    box-shadow: 0 2px 5px #999999;
+    transition: 0.4s;
+  }
+
+  input:focus-visible + .slider {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  input:checked + .slider {
+    background-color: #5fdd54;
+    border: 1px solid transparent;
+  }
+
+  input:checked + .slider:before {
+    transform: translateX(1.5em);
   }
 }
 
-button.playHistory-button--selected {
+.rail-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+  padding: 0 10px;
   color: var(--color-text);
-  background: var(--color-secondary-bg);
-  opacity: 1;
-  font-weight: 700;
+  font-size: 12px;
+
+  span {
+    opacity: 0.5;
+  }
+
+  strong {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.library-content {
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 0 28px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  -webkit-app-region: no-drag;
+}
+
+.library-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.library-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.library-content::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.content-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+
+  h2 {
+    margin: 0;
+    font-size: clamp(28px, 3vw, 42px);
+    line-height: 1.05;
+  }
+
+  p {
+    margin: 10px 0 0;
+    color: var(--color-text);
+    font-size: 14px;
+    opacity: 0.52;
+  }
+}
+
+.content-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  -webkit-app-region: no-drag;
+}
+
+.library-search {
+  display: flex;
+  align-items: center;
+  width: min(240px, 28vw);
+  min-width: 160px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: var(--color-secondary-bg-for-transparent);
+  color: var(--color-text);
+
+  .svg-icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    opacity: 0.5;
+  }
+
+  &:focus-within {
+    border-color: var(--color-primary);
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+  }
+}
+
+.sort-select {
+  height: 40px;
+  padding: 0 28px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: var(--color-secondary-bg-for-transparent);
+  color: var(--color-text);
+  font-size: 13px;
+  outline: 0;
+  cursor: pointer;
+}
+
+.view-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: var(--color-secondary-bg-for-transparent);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--color-text);
+  opacity: 0.52;
+  transition: color 160ms ease, background 160ms ease, opacity 160ms ease,
+    transform 160ms ease;
+  -webkit-app-region: no-drag;
+
+  .svg-icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  &:hover,
+  &:focus-visible,
+  &.active {
+    color: var(--color-text);
+    opacity: 1;
+    background: var(--color-secondary-bg);
+    outline: none;
+  }
+
   &:active {
-    transform: none;
+    transform: scale(0.94);
+  }
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 30px 0 28px;
+  padding: 14px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.summary-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  color: var(--color-text);
+  font-size: 13px;
+
+  & + & {
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  span {
+    opacity: 0.52;
+  }
+
+  strong {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+
+  h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+}
+
+.play-all-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 160ms ease, filter 160ms ease;
+  -webkit-app-region: no-drag;
+
+  .svg-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
+}
+
+.library-items {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+
+  &.is-grid {
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  }
+
+  &.is-list {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
+.library-track-list {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.library-track-list::v-deep .track {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+
+.library-track-list::v-deep .track-cover {
+  flex: 0 0 auto;
+}
+
+.library-track-list::v-deep .title-and-artist,
+.library-track-list::v-deep .title-and-artist .container,
+.library-track-list::v-deep .album {
+  min-width: 0;
+}
+
+.library-track-list::v-deep .title,
+.library-track-list::v-deep .artist,
+.library-track-list::v-deep .album,
+.library-track-list::v-deep .album a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-track-list::v-deep .album {
+  flex: 0 1 28%;
+  -webkit-line-clamp: 1;
+}
+
+.library-track-list::v-deep .actions {
+  flex: 0 0 52px;
+  width: 52px;
+}
+
+.library-track-list::v-deep .time {
+  flex: 0 0 46px;
+  width: 46px;
+  margin-right: 0;
+}
+
+.library-card {
+  min-width: 0;
+  border-radius: 10px;
+  color: var(--color-text);
+  transition: background 160ms ease, transform 160ms ease;
+  -webkit-app-region: no-drag;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+  }
+
+  .card-cover-wrap {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 9px;
+    background: var(--color-secondary-bg);
+    cursor: pointer;
+  }
+
+  .card-cover,
+  .card-cover-image,
+  .card-cover-missing {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .card-cover {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+
+  .card-cover-image {
+    object-fit: cover;
+    user-select: none;
+  }
+
+  .card-cover-missing {
+    display: grid;
+    place-items: center;
+    color: var(--color-text);
+    opacity: 0.26;
+
+    .svg-icon {
+      width: 28px;
+      height: 28px;
+    }
+  }
+
+  .card-play {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 40px;
+    height: 40px;
+    color: #fff;
+    background: var(--color-primary);
+    opacity: 0;
+    transform: translateY(5px);
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+
+  &:hover .card-play,
+  &:focus-within .card-play {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  &:hover .card-cover-wrap {
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.2);
+  }
+}
+
+.card-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  padding: 10px 2px 0;
+}
+
+.card-title,
+.card-subtitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-title {
+  grid-column: 1;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.card-subtitle {
+  grid-column: 1;
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.5;
+}
+
+  .card-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+    align-items: flex-end;
+  gap: 1px;
+
+  .icon-button {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+
+    .svg-icon {
+      width: 15px;
+      height: 15px;
+    }
+  }
+}
+
+.library-items.is-list {
+  width: 100%;
+
+  .library-card {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    padding: 6px;
+    border-radius: 9px;
+
+    &:hover {
+      background: var(--color-secondary-bg-for-transparent);
+    }
+  }
+
+  .card-cover-wrap {
+    width: 64px;
+    height: 64px;
+  }
+
+  .card-play {
+    right: 6px;
+    bottom: 6px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .card-meta {
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .card-actions {
+    justify-content: flex-end;
+  }
+}
+
+.empty-state,
+.load-more-state {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 220px;
+  color: var(--color-text);
+  text-align: center;
+}
+
+.empty-state strong {
+  font-size: 22px;
+}
+
+.empty-state span,
+.load-more-state {
+  font-size: 13px;
+  opacity: 0.52;
+}
+
+.load-more-state {
+  min-height: 64px;
+}
+
+.library-coverflow-mode {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: minmax(360px, 1fr) auto;
+  gap: 18px;
+  min-height: min(680px, calc(100vh - 230px));
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--color-body-bg);
+  isolation: isolate;
+}
+
+.coverflow-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 420px;
+  overflow: hidden;
+  perspective: 1400px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: linear-gradient(
+      90deg,
+      var(--color-body-bg) 0%,
+      rgba(0, 0, 0, 0) 13%,
+      rgba(0, 0, 0, 0) 87%,
+      var(--color-body-bg) 100%
+    );
+    pointer-events: none;
+  }
+}
+
+.coverflow-strip {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.coverflow-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: var(--coverflow-z-index);
+  width: clamp(180px, 28vw, 420px);
+  aspect-ratio: 1;
+  opacity: var(--coverflow-opacity);
+  outline: none;
+  transform: translate3d(
+      calc(-50% + var(--coverflow-x)),
+      -50%,
+      var(--coverflow-z)
+    )
+    rotateY(var(--coverflow-rotate)) scale(var(--coverflow-scale));
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 0.9, 0.25, 1),
+    opacity 260ms ease;
+  will-change: transform, opacity;
+
+  &:focus-visible .coverflow-cover {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 6px;
+  }
+}
+
+.coverflow-cover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-secondary-bg);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.coverflow-image,
+.coverflow-image-tag,
+.coverflow-missing {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.coverflow-image {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.coverflow-image-tag {
+  object-fit: cover;
+}
+
+.coverflow-missing {
+  display: grid;
+  place-items: center;
+  color: var(--color-text);
+  opacity: 0.26;
+
+  .svg-icon {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+.coverflow-play {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 42px;
+  height: 42px;
+  color: #fff;
+  background: var(--color-primary);
+  opacity: 1;
+}
+
+.coverflow-step {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--color-text);
+  background: var(--color-secondary-bg-for-transparent);
+  transform: translateY(-50%);
+  transition: background 160ms ease, opacity 160ms ease, transform 160ms ease;
+
+  .svg-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: var(--color-secondary-bg);
+    outline: none;
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(-50%) scale(0.94);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.24;
+  }
+}
+
+.coverflow-step-prev {
+  left: 18px;
+}
+
+.coverflow-step-next {
+  right: 18px;
+}
+
+.coverflow-info {
+  position: relative;
+  z-index: 8;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 20px 22px;
+  text-align: center;
+
+  strong,
+  span {
+    max-width: min(620px, 74vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 18px;
+  }
+
+  span {
+    font-size: 13px;
+    opacity: 0.56;
+  }
+}
+
+.coverflow-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    color: var(--color-text);
+    background: var(--color-secondary-bg-for-transparent);
+    transition: background 160ms ease, transform 160ms ease;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--color-secondary-bg);
+      outline: none;
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+
+  .svg-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (max-width: 920px) {
+  .library-content.is-list-layout {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .library-workspace {
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .content-head {
+    display: grid;
+  }
+
+  .content-tools {
+    justify-content: flex-start;
+  }
+
+  .library-search {
+    width: min(300px, 100%);
+  }
+
+  .library-track-list::v-deep .album {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .library-page {
+    min-height: 580px;
+  }
+
+  .library-content.is-list-layout {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .library-workspace {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+
+  .library-rail {
+    display: block;
+    min-height: auto;
+    padding: 0 0 14px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .rail-title {
+    margin-bottom: 14px;
+  }
+
+  .rail-group {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rail-label,
+  .rail-status {
+    display: none;
+  }
+
+  .rail-item {
+    grid-template-columns: 22px minmax(0, 1fr);
+    min-height: 42px;
+    padding: 0 8px;
+
+    .rail-count {
+      display: none;
+    }
+  }
+
+  .library-content {
+    overflow: visible;
+  }
+
+  .library-track-list::v-deep .track {
+    padding: 7px 4px;
+  }
+
+  .library-track-list::v-deep .track-cover {
+    width: 40px;
+    height: 40px;
+    margin-right: 10px;
+  }
+
+  .library-track-list::v-deep .actions {
+    flex-basis: 40px;
+    width: 40px;
+  }
+
+  .library-track-list::v-deep .time {
+    display: none;
+  }
+
+  .summary-strip {
+    margin-top: 20px;
+  }
+
+  .library-items.is-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 }
 </style>
