@@ -40,27 +40,20 @@
         </div>
         <div class="rail-status">
           <div class="rail-mode-switch" aria-label="音乐库模式">
-            <span :class="{ active: libraryMode === 'grid' }">新界面</span>
-            <label class="switch" title="Cover Flow">
+            <label
+              class="switch"
+              :class="{ 'is-coverflow': libraryMode === 'coverflow' }"
+              title="common ui / cover flow"
+            >
               <input
                 type="checkbox"
                 :checked="libraryMode === 'coverflow'"
-                :aria-label="
-                  libraryMode === 'coverflow'
-                    ? '切换到新界面'
-                    : '切换到 Cover Flow'
-                "
-                @change="
-                  $event.target.checked
-                    ? openCoverFlowMode()
-                    : (libraryMode = 'grid')
-                "
+                aria-label="common ui / cover flow"
+                @change="toggleLibraryMode($event.target.checked)"
               />
-              <span class="slider"></span>
+              <span>common ui</span>
+              <span>cover flow</span>
             </label>
-            <span :class="{ active: libraryMode === 'coverflow' }">
-              Cover Flow
-            </span>
           </div>
           <div class="rail-status-row">
             <span>全部项目</span>
@@ -127,7 +120,13 @@
           </div>
         </div>
 
-        <template v-if="libraryMode === 'grid'">
+        <div class="library-mode-stack">
+          <transition name="library-mode">
+            <div
+              v-if="libraryMode === 'grid'"
+              key="common-ui"
+              class="library-mode-panel library-common-ui-mode"
+            >
         <div class="summary-strip" aria-label="音乐库摘要">
           <div
             v-for="option in filterOptions"
@@ -411,11 +410,12 @@
         <div v-else-if="flowType === 'likedTracks' && !liked.songsWithDetailsFinished" class="load-more-state">
           向下滚动加载更多
         </div>
-        </template>
+            </div>
 
         <section
           v-else
-          class="library-coverflow-mode"
+          key="cover-flow"
+          class="library-coverflow-mode library-mode-panel"
           :class="{ 'is-coverflow-moving': coverFlowAnimating }"
           aria-label="音乐库 Cover Flow"
           tabindex="0"
@@ -519,6 +519,8 @@
             <span>这里还没有可展示的收藏内容</span>
           </div>
         </section>
+          </transition>
+        </div>
       </section>
     </main>
 
@@ -1123,6 +1125,13 @@ export default {
       if (!FLOW_FILTER_TYPES[type] || type === this.flowType) return;
       this.flowType = type;
     },
+    toggleLibraryMode(isCoverFlow) {
+      if (isCoverFlow) {
+        this.openCoverFlowMode();
+      } else if (this.libraryMode !== 'grid') {
+        this.libraryMode = 'grid';
+      }
+    },
     openCoverFlowMode() {
       this.libraryMode = 'coverflow';
       this.coverFlowIndex = clamp(
@@ -1660,82 +1669,96 @@ export default {
 }
 
 .rail-mode-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  place-items: center;
   margin-bottom: 12px;
   min-height: 39px;
   padding: 0 2px;
 
-  > span {
-    min-width: 0;
-    color: var(--color-text);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.2;
-    opacity: 0.42;
-    transition: opacity 160ms ease;
-
-    &.active {
-      opacity: 1;
-    }
-  }
-
   .switch {
-    font-size: 17px;
     position: relative;
-    display: inline-block;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: 0 0 auto;
-    width: 62px;
-    height: 35px;
-  }
-
-  .switch input {
-    opacity: 1;
-    width: 0;
-    height: 0;
-  }
-
-  .slider {
-    position: absolute;
+    width: 178px;
+    min-height: 38px;
+    border-radius: 9999px;
+    color: #fff;
     cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0px;
-    background: #fff;
-    transition: 0.4s;
-    border-radius: 30px;
-    border: 1px solid #ccc;
+    user-select: none;
+    --_switch-bg-clr: var(--color-secondary-bg);
+    --_switch-padding: 4px;
+    --_slider-bg-clr: rgba(12, 74, 110, 0.65);
+    --_slider-bg-clr-on: rgba(12, 74, 110, 1);
+    --_switch-easing: cubic-bezier(0.47, 1.64, 0.41, 0.8);
   }
 
-  .slider:before {
+  .switch input[type='checkbox'] {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .switch > span {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0.58;
+    transition: opacity 220ms ease-in-out 90ms;
+  }
+
+  .switch::before,
+  .switch::after {
     content: '';
-    height: 1.9em;
-    width: 1.9em;
-    border-radius: 16px;
-    left: 1.2px;
-    top: 0;
-    bottom: 0;
-    background-color: white;
-    box-shadow: 0 2px 5px #999999;
-    transition: 0.4s;
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
   }
 
-  input:focus-visible + .slider {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 3px;
+  .switch::before {
+    z-index: -1;
+    inset: var(--_switch-padding) 50% var(--_switch-padding)
+      var(--_switch-padding);
+    background: var(--_slider-bg-clr);
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.3),
+      0 1px rgba(255, 255, 255, 0.3);
+    transition: inset 420ms var(--_switch-easing),
+      background-color 260ms ease-in-out;
   }
 
-  input:checked + .slider {
-    background-color: #5fdd54;
-    border: 1px solid transparent;
+  .switch::after {
+    z-index: -2;
+    inset: 0;
+    background: var(--_switch-bg-clr);
   }
 
-  input:checked + .slider:before {
-    transform: translateX(1.5em);
+  .switch:focus-within::after {
+    inset: -3px;
+  }
+
+  .switch.is-coverflow::before {
+    inset: var(--_switch-padding) var(--_switch-padding) var(--_switch-padding)
+      50%;
+    background: var(--_slider-bg-clr-on);
+  }
+
+  .switch:not(.is-coverflow) > span:first-of-type,
+  .switch.is-coverflow > span:last-of-type {
+    opacity: 1;
   }
 }
 
@@ -1759,12 +1782,46 @@ export default {
 }
 
 .library-content {
+  position: relative;
   min-width: 0;
   min-height: 0;
   padding: 8px 0 28px;
   overflow: auto;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
+}
+
+.library-mode-stack {
+  position: relative;
+  min-width: 0;
+}
+
+.library-mode-panel {
+  width: 100%;
+  min-width: 0;
+}
+
+.library-mode-enter-active,
+.library-mode-leave-active {
+  transition: opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 0.9, 0.25, 1);
+  will-change: opacity, transform;
+}
+
+.library-mode-enter {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.985);
+}
+
+.library-mode-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0) scale(0.985);
+}
+
+.library-mode-stack > .library-mode-leave-active {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .library-content::-webkit-scrollbar {
