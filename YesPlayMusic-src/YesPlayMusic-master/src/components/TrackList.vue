@@ -115,7 +115,33 @@
       >
     </ContextMenu>
 
-    <div :style="listStyles">
+    <div
+      v-if="virtual"
+      ref="virtualScroller"
+      class="track-list-virtual"
+      :style="virtualScrollerStyle"
+      @scroll.passive="handleVirtualScroll"
+    >
+      <div class="track-list-virtual-spacer" :style="virtualSpacerStyle">
+        <div class="track-list-virtual-window" :style="virtualWindowStyle">
+          <TrackListItem
+            v-for="entry in visibleTrackEntries"
+            :key="
+              itemKey === 'id'
+                ? entry.track.id
+                : `${entry.track.id}${entry.index}`
+            "
+            :track-prop="entry.track"
+            :track-no="entry.index + 1"
+            :highlight-playing-track="highlightPlayingTrack"
+            @dblclick.native="playThisList(entry.track.id || entry.track.songId)"
+            @click.right.native="openMenu($event, entry.track, entry.index)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div v-else :style="listStyles">
       <TrackListItem
         v-for="(track, index) in tracks"
         :key="itemKey === 'id' ? track.id : `${track.id}${index}`"
@@ -201,6 +227,26 @@ export default {
       type: String,
       default: 'id',
     },
+    virtual: {
+      type: Boolean,
+      default: false,
+    },
+    virtualItemSize: {
+      type: Number,
+      default: 64,
+    },
+    virtualKeeps: {
+      type: Number,
+      default: 64,
+    },
+    virtualHeight: {
+      type: [Number, String],
+      default: '100%',
+    },
+    virtualInitialOffset: {
+      type: Number,
+      default: 0,
+    },
   },
   data() {
     return {
@@ -220,6 +266,9 @@ export default {
       qualitySubmenuOpen: false,
       qualitySubmenuAnchorRect: null,
       qualitySubmenuStyle: {},
+      virtualScrollTop: 0,
+      virtualViewportHeight: 0,
+      virtualResizeFrame: null,
     };
   },
   computed: {
@@ -237,6 +286,51 @@ export default {
           }
         : this.rightClickedTrack;
     },
+    resolvedVirtualHeight() {
+      return typeof this.virtualHeight === 'number'
+        ? `${this.virtualHeight}px`
+        : this.virtualHeight;
+    },
+    virtualScrollerStyle() {
+      return {
+        height: this.resolvedVirtualHeight,
+      };
+    },
+    virtualTotalHeight() {
+      return this.tracks.length * this.virtualItemSize;
+    },
+    virtualStartIndex() {
+      const raw = Math.floor(this.virtualScrollTop / this.virtualItemSize) - 8;
+      return Math.min(Math.max(raw, 0), Math.max(this.tracks.length - 1, 0));
+    },
+    virtualEndIndex() {
+      const visibleCount = Math.ceil(
+        this.virtualViewportHeight / this.virtualItemSize
+      );
+      const desired = Math.max(this.virtualKeeps, visibleCount + 16);
+      return Math.min(this.virtualStartIndex + desired, this.tracks.length);
+    },
+    virtualOffsetTop() {
+      return this.virtualStartIndex * this.virtualItemSize;
+    },
+    visibleTrackEntries() {
+      return this.tracks
+        .slice(this.virtualStartIndex, this.virtualEndIndex)
+        .map((track, i) => ({
+          track,
+          index: this.virtualStartIndex + i,
+        }));
+    },
+    virtualSpacerStyle() {
+      return {
+        height: `${this.virtualTotalHeight}px`,
+      };
+    },
+    virtualWindowStyle() {
+      return {
+        transform: `translate3d(0, ${this.virtualOffsetTop}px, 0)`,
+      };
+    },
   },
   created() {
     if (this.type === 'tracklist') {
@@ -247,9 +341,58 @@ export default {
       };
     }
   },
+  mounted() {
+    this.refreshVirtualList();
+    window.addEventListener('resize', this.requestVirtualRefresh, {
+      passive: true,
+    });
+    this.$nextTick(() => this.scrollToVirtualOffset(this.virtualInitialOffset));
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.requestVirtualRefresh);
+    if (this.virtualResizeFrame) {
+      window.cancelAnimationFrame(this.virtualResizeFrame);
+    }
+  },
   methods: {
     ...mapMutations(['updateModal']),
     ...mapActions(['nextTrack', 'showToast', 'likeATrack']),
+    requestVirtualRefresh() {
+      if (this.virtualResizeFrame) return;
+      this.virtualResizeFrame = window.requestAnimationFrame(() => {
+        this.virtualResizeFrame = null;
+        this.refreshVirtualList();
+      });
+    },
+    refreshVirtualList() {
+      const el = this.$refs.virtualScroller;
+      if (!el) return;
+      this.virtualViewportHeight = el.clientHeight;
+      this.virtualScrollTop = el.scrollTop;
+    },
+    handleVirtualScroll() {
+      const el = this.$refs.virtualScroller;
+      if (!el) return;
+      this.virtualScrollTop = el.scrollTop;
+      this.$emit('virtual-scroll', {
+        scrollTop: el.scrollTop,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      });
+    },
+    getVirtualOffset() {
+      const el = this.$refs.virtualScroller;
+      return el ? el.scrollTop : this.virtualScrollTop;
+    },
+    scrollToVirtualOffset(offset = 0) {
+      const el = this.$refs.virtualScroller;
+      if (!el) return;
+      el.scrollTop = Math.min(
+        Math.max(Number(offset) || 0, 0),
+        this.virtualTotalHeight
+      );
+      this.handleVirtualScroll();
+    },
     openMenu(e, track, index = -1) {
       this.rightClickedTrack = track;
       this.rightClickedTrackIndex = index;
@@ -671,5 +814,41 @@ export default {
 .quality-submenu-hint {
   margin-top: 4px;
   border-top: 1px solid rgba(125, 133, 144, 0.14);
+}
+
+.track-list-virtual {
+  min-height: 260px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.track-list-virtual::-webkit-scrollbar {
+  width: 6px;
+}
+
+.track-list-virtual::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.track-list-virtual::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.track-list-virtual-spacer {
+  position: relative;
+  min-width: 0;
+}
+
+.track-list-virtual-window {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  min-width: 0;
+  will-change: transform;
 }
 </style>

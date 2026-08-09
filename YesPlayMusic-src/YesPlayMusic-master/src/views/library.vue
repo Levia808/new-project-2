@@ -154,20 +154,36 @@
 
         <TrackList
           v-if="showTrackListView"
+          ref="trackList"
           class="library-track-list"
           :id="data.likedSongPlaylistID"
           :tracks="filteredTrackListTracks"
           type="playlist"
           item-key="id"
+          :virtual="shouldVirtualizeTrackList"
+          :virtual-height="libraryVirtualHeight"
+          :virtual-initial-offset="currentVirtualOffset"
+          :virtual-item-size="64"
+          :virtual-keeps="64"
+          @virtual-scroll="handleVirtualListScroll"
         />
 
-        <div
+        <VirtualList
           v-else-if="filteredItems.length > 0"
+          ref="libraryItemsVirtual"
           class="library-items"
-          :class="`is-${viewMode}`"
+          :class="[`is-${viewMode}`, 'is-virtualized']"
+          :items="virtualLibraryRows"
+          :item-size="libraryVirtualRowSize"
+          :keeps="libraryVirtualKeeps"
+          :height="libraryVirtualHeight"
+          :initial-offset="currentVirtualOffset"
+          @scroll="handleVirtualListScroll"
         >
+          <template #default="{ item: row }">
+            <div class="library-virtual-row" :class="`is-${viewMode}`">
           <article
-            v-for="item in filteredItems"
+            v-for="item in row.items"
             :key="item.key"
             class="library-card"
             :class="`is-${item.type}`"
@@ -258,7 +274,9 @@
               </div>
             </div>
           </article>
-        </div>
+            </div>
+          </template>
+        </VirtualList>
 
         <div
           v-else-if="flowType === 'likedTracks' && liked.songsWithDetailsLoading"
@@ -437,6 +455,7 @@ import { resizeImageUrl } from '@/utils/image';
 import ProgressiveImage from '@/components/ProgressiveImage.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import TrackList from '@/components/TrackList.vue';
+import VirtualList from '@/components/VirtualList.vue';
 import { dailyTask } from '@/utils/common';
 
 const FLOW_FILTER_TYPES = {
@@ -472,6 +491,7 @@ export default {
     ProgressiveImage,
     ContextMenu,
     TrackList,
+    VirtualList,
   },
   data() {
     return {
@@ -489,8 +509,10 @@ export default {
       libraryBackgroundLoadPromise: null,
       libraryBackgroundDataLoaded: false,
       scrollFrame: null,
+      virtualScrollFrame: null,
       restorePositionFrame: null,
       libraryPositionMemory: {},
+      libraryGridColumnCount: 1,
     };
   },
   computed: {
@@ -593,6 +615,42 @@ export default {
       if (this.flowType !== 'likedTracks') return [];
       return this.filteredItems.map(item => item.track).filter(Boolean);
     },
+    shouldVirtualizeTrackList() {
+      return this.filteredTrackListTracks.length > 120;
+    },
+    libraryVirtualColumnCount() {
+      return this.viewMode === 'grid' ? this.libraryGridColumnCount : 1;
+    },
+    virtualLibraryRows() {
+      const columns = Math.max(this.libraryVirtualColumnCount, 1);
+      const rows = [];
+      for (let index = 0; index < this.filteredItems.length; index += columns) {
+        const items = this.filteredItems.slice(index, index + columns);
+        rows.push({
+          key: `${this.viewMode}-${index}-${items[0] ? items[0].key : 'empty'}`,
+          items,
+        });
+      }
+      return rows;
+    },
+    libraryVirtualRowSize() {
+      return this.viewMode === 'grid' ? 244 : 82;
+    },
+    libraryVirtualKeeps() {
+      return this.viewMode === 'grid' ? 18 : 48;
+    },
+    libraryVirtualHeight() {
+      return this.viewMode === 'grid'
+        ? 'calc(100vh - var(--navbar-top-offset) - 306px)'
+        : 'calc(100vh - var(--navbar-top-offset) - 286px)';
+    },
+    currentVirtualOffset() {
+      const saved =
+        this.libraryPositionMemory[
+          this.libraryPositionKey(this.flowType, this.libraryMode, this.viewMode)
+        ];
+      return saved ? Number(saved.virtualScrollTop) || 0 : 0;
+    },
     filteredItems() {
       const keyword = this.searchKeyword.toLowerCase();
       const items = this.activeItems.filter(item => {
@@ -664,7 +722,14 @@ export default {
     }, 1000);
     this.loadData();
   },
+  mounted() {
+    this.updateVirtualGridMetrics();
+    window.addEventListener('resize', this.updateVirtualGridMetrics, {
+      passive: true,
+    });
+  },
   activated() {
+    this.updateVirtualGridMetrics();
     if (!this.libraryDataLoaded) this.loadData();
     dailyTask();
     this.$nextTick(this.restoreLibraryPosition);
@@ -675,15 +740,48 @@ export default {
   beforeDestroy() {
     this.saveLibraryPosition();
     if (this.scrollFrame) window.cancelAnimationFrame(this.scrollFrame);
+    if (this.virtualScrollFrame) {
+      window.cancelAnimationFrame(this.virtualScrollFrame);
+    }
     if (this.restorePositionFrame) {
       window.cancelAnimationFrame(this.restorePositionFrame);
     }
+    window.removeEventListener('resize', this.updateVirtualGridMetrics);
     window.clearTimeout(this._libraryProgressTimer);
     window.clearTimeout(this._likedSongLoadTimer);
   },
   methods: {
     ...mapActions(['showToast', 'likeATrack']),
     ...mapMutations(['updateData', 'updateModal']),
+    updateVirtualGridMetrics() {
+      const el = this.$refs.libraryContent;
+      const width = el ? el.clientWidth : window.innerWidth;
+      const minCardWidth = window.innerWidth <= 700 ? 150 : 164;
+      const gap = window.innerWidth <= 700 ? 14 : 18;
+      const columns = Math.max(1, Math.floor((width + gap) / (minCardWidth + gap)));
+      if (columns !== this.libraryGridColumnCount) {
+        this.libraryGridColumnCount = columns;
+        this.$nextTick(() => this.restoreActiveVirtualOffset(this.currentVirtualOffset));
+      }
+    },
+    getActiveVirtualOffset() {
+      if (this.showTrackListView && this.$refs.trackList?.getVirtualOffset) {
+        return this.$refs.trackList.getVirtualOffset();
+      }
+      if (this.$refs.libraryItemsVirtual?.getScrollOffset) {
+        return this.$refs.libraryItemsVirtual.getScrollOffset();
+      }
+      return 0;
+    },
+    restoreActiveVirtualOffset(offset = 0) {
+      if (this.showTrackListView && this.$refs.trackList?.scrollToVirtualOffset) {
+        this.$refs.trackList.scrollToVirtualOffset(offset);
+        return;
+      }
+      if (this.$refs.libraryItemsVirtual?.scrollToOffset) {
+        this.$refs.libraryItemsVirtual.scrollToOffset(offset);
+      }
+    },
     loadData() {
       if (this.libraryDataPromise) return this.libraryDataPromise;
       if (this.libraryDataLoaded) {
@@ -967,6 +1065,18 @@ export default {
         }
       });
     },
+    handleVirtualListScroll(payload = {}) {
+      if (this.virtualScrollFrame) return;
+      this.virtualScrollFrame = window.requestAnimationFrame(() => {
+        this.virtualScrollFrame = null;
+        this.saveLibraryPosition();
+        if (this.flowType !== 'likedTracks') return;
+        const { scrollTop = 0, clientHeight = 0, scrollHeight = 0 } = payload;
+        if (scrollTop + clientHeight >= scrollHeight - 560) {
+          this.loadMoreLikedSongDetails();
+        }
+      });
+    },
     loadMoreLikedSongDetails() {
       if (
         this.likedSongLoadPromise ||
@@ -1006,6 +1116,7 @@ export default {
         this.libraryPositionKey(type, mode, view),
         {
           scrollTop: el ? el.scrollTop : 0,
+          virtualScrollTop: this.getActiveVirtualOffset(),
           coverFlowIndex: this.coverFlowIndex,
         }
       );
@@ -1031,6 +1142,11 @@ export default {
           );
           const el = this.$refs.libraryContent;
           if (el) el.scrollTop = saved ? Number(saved.scrollTop) || 0 : 0;
+          this.$nextTick(() =>
+            this.restoreActiveVirtualOffset(
+              saved ? Number(saved.virtualScrollTop) || 0 : 0
+            )
+          );
           this.loadMoreLikedSongDetailsNearTail();
         });
       });
@@ -1529,6 +1645,30 @@ export default {
   &.is-list {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+}
+
+.library-items.is-virtualized {
+  display: block;
+  gap: 0;
+  max-height: max(320px, calc(100vh - var(--navbar-top-offset) - 260px));
+  overflow: hidden;
+}
+
+.library-virtual-row {
+  min-width: 0;
+
+  &.is-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+    gap: 18px;
+    padding-bottom: 18px;
+  }
+
+  &.is-list {
+    display: grid;
+    gap: 6px;
+    padding-bottom: 6px;
   }
 }
 
