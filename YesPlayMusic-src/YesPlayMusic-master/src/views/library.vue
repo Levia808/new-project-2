@@ -589,7 +589,7 @@ export default {
             ? this.likedAlbumItems.length
             : type === 'likedPlaylists'
             ? this.likedPlaylistItems.length
-            : this.likedTrackItems.length,
+            : (this.liked.songs || []).length || this.likedTrackItems.length,
       }));
     },
     activeFilterLabel() {
@@ -714,6 +714,7 @@ export default {
         0,
         Math.max(newItems.length - 1, 0)
       );
+      this.$nextTick(this.updateVirtualGridMetrics);
     },
   },
   created() {
@@ -755,7 +756,11 @@ export default {
     ...mapMutations(['updateData', 'updateModal']),
     updateVirtualGridMetrics() {
       const el = this.$refs.libraryContent;
-      const width = el ? el.clientWidth : window.innerWidth;
+      const measuredWidth = el ? el.clientWidth : 0;
+      const width =
+        measuredWidth > 0
+          ? measuredWidth
+          : Math.max(320, window.innerWidth - 720);
       const minCardWidth = window.innerWidth <= 700 ? 150 : 164;
       const gap = window.innerWidth <= 700 ? 14 : 18;
       const columns = Math.max(1, Math.floor((width + gap) / (minCardWidth + gap)));
@@ -817,7 +822,10 @@ export default {
       window.clearTimeout(this._libraryProgressTimer);
       NProgress.done();
       this.show = true;
-      this.$nextTick(this.restoreLibraryPosition);
+      this.$nextTick(() => {
+        this.updateVirtualGridMetrics();
+        this.restoreLibraryPosition();
+      });
     },
     loadLibraryBackgroundData() {
       if (this.libraryBackgroundDataLoaded || this.libraryBackgroundLoadPromise) {
@@ -1418,13 +1426,13 @@ export default {
   min-height: 0;
   padding: 8px 0 28px;
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-width: none;
   -webkit-app-region: no-drag;
 }
 
 .library-content::-webkit-scrollbar {
-  width: 6px;
+  width: 0;
+  height: 0;
 }
 
 .library-content::-webkit-scrollbar-track {
@@ -1653,6 +1661,12 @@ export default {
   gap: 0;
   max-height: max(320px, calc(100vh - var(--navbar-top-offset) - 260px));
   overflow: hidden;
+  scrollbar-width: none;
+}
+
+.library-items.is-virtualized::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .library-virtual-row {
@@ -1725,6 +1739,8 @@ export default {
   min-width: 0;
   border-radius: 10px;
   color: var(--color-text);
+  content-visibility: auto;
+  contain-intrinsic-size: 220px 260px;
   transition: background 160ms ease, transform 160ms ease;
   -webkit-app-region: no-drag;
 
