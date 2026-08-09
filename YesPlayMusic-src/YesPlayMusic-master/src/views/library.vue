@@ -416,8 +416,12 @@
         <section
           v-else
           class="library-coverflow-mode"
+          :class="{ 'is-coverflow-moving': coverFlowAnimating }"
           aria-label="音乐库 Cover Flow"
+          tabindex="0"
           @wheel.prevent="onCoverFlowWheel"
+          @keydown.left.prevent="stepCoverFlow(-1)"
+          @keydown.right.prevent="stepCoverFlow(1)"
         >
           <div v-if="filteredItems.length > 0" class="coverflow-stage">
             <button
@@ -435,7 +439,7 @@
                 v-for="entry in visibleCoverFlowItems"
                 :key="entry.item.key"
                 class="coverflow-card"
-                :class="{ 'is-active': entry.offset === 0 }"
+                :class="{ 'is-active': entry.index === coverFlowIndex }"
                 :style="coverFlowCardStyle(entry.offset)"
                 tabindex="0"
                 @click="selectCoverFlowIndex(entry.index)"
@@ -449,7 +453,7 @@
                     :alt="entry.item.title"
                     img-class="coverflow-image-tag"
                     loader-variant="mosaic"
-                    loading="lazy"
+                    :loading="Math.abs(entry.offset) <= 1.2 ? 'eager' : 'lazy'"
                     :image-style="{
                       width: '100%',
                       height: '100%',
@@ -461,7 +465,7 @@
                     <svg-icon :icon-class="sidebarSwitchIcon(flowType)" />
                   </div>
                   <button
-                    v-if="entry.offset === 0"
+                    v-if="entry.index === coverFlowIndex"
                     class="coverflow-play icon-button"
                     type="button"
                     title="播放"
@@ -609,6 +613,12 @@ export default {
       searchKeyword: '',
       selectedItem: null,
       coverFlowIndex: 0,
+      coverFlowPosition: 0,
+      coverFlowVelocity: 0,
+      coverFlowTargetIndex: null,
+      coverFlowFrame: null,
+      coverFlowLastFrameTime: 0,
+      coverFlowAnimating: false,
       likedSongLoadPromise: null,
       libraryDataPromise: null,
       libraryDataLoaded: false,
@@ -801,14 +811,15 @@ export default {
       const entries = [];
       const total = this.filteredItems.length;
       if (total === 0) return entries;
-      const center = clamp(this.coverFlowIndex, 0, total - 1);
-      for (let offset = -4; offset <= 4; offset += 1) {
-        const index = center + offset;
+      const position = clamp(this.coverFlowPosition, 0, total - 1);
+      const center = Math.round(position);
+      for (let slot = -5; slot <= 5; slot += 1) {
+        const index = center + slot;
         if (index < 0 || index >= total) continue;
         entries.push({
           item: this.filteredItems[index],
           index,
-          offset,
+          offset: index - position,
         });
       }
       return entries;
@@ -834,6 +845,15 @@ export default {
         0,
         Math.max(newItems.length - 1, 0)
       );
+      this.coverFlowPosition = clamp(
+        this.coverFlowPosition,
+        0,
+        Math.max(newItems.length - 1, 0)
+      );
+      this.coverFlowTargetIndex =
+        this.coverFlowTargetIndex === null
+          ? null
+          : clamp(this.coverFlowTargetIndex, 0, Math.max(newItems.length - 1, 0));
       this.$nextTick(() => {
         this.updateVirtualGridMetrics();
         this.ensureLikedCardsCanScroll();
@@ -861,10 +881,11 @@ export default {
   deactivated() {
     this.saveLibraryPosition();
   },
-  beforeDestroy() {
-    this.saveLibraryPosition();
-    if (this.scrollFrame) window.cancelAnimationFrame(this.scrollFrame);
-    if (this.virtualScrollFrame) {
+    beforeDestroy() {
+      this.saveLibraryPosition();
+      if (this.scrollFrame) window.cancelAnimationFrame(this.scrollFrame);
+      if (this.coverFlowFrame) window.cancelAnimationFrame(this.coverFlowFrame);
+      if (this.virtualScrollFrame) {
       window.cancelAnimationFrame(this.virtualScrollFrame);
     }
     if (this.restorePositionFrame) {
@@ -1051,33 +1072,108 @@ export default {
         0,
         Math.max(this.filteredItems.length - 1, 0)
       );
+      this.coverFlowPosition = this.coverFlowIndex;
+      this.coverFlowVelocity = 0;
+      this.coverFlowTargetIndex = this.coverFlowIndex;
     },
     selectCoverFlowIndex(index) {
-      this.coverFlowIndex = clamp(index, 0, Math.max(this.filteredItems.length - 1, 0));
+      const nextIndex = clamp(index, 0, Math.max(this.filteredItems.length - 1, 0));
+      this.coverFlowIndex = nextIndex;
+      this.coverFlowTargetIndex = nextIndex;
+      this.coverFlowVelocity += (nextIndex - this.coverFlowPosition) * 0.28;
+      this.startCoverFlowInertia();
       this.saveLibraryPosition();
       if (this.flowType === 'likedTracks') this.loadMoreLikedSongDetailsNearTail();
     },
     stepCoverFlow(direction) {
-      this.selectCoverFlowIndex(this.coverFlowIndex + direction);
+      const baseIndex = Math.round(this.coverFlowPosition);
+      this.selectCoverFlowIndex(baseIndex + direction);
     },
     onCoverFlowWheel(event) {
       const rawDelta =
         Math.abs(event.deltaY) >= Math.abs(event.deltaX)
           ? event.deltaY
           : event.deltaX;
-      const direction = Math.sign(rawDelta);
-      if (direction !== 0) this.stepCoverFlow(direction);
+      if (rawDelta === 0) return;
+      const force = clamp(rawDelta / 420, -2.4, 2.4);
+      this.coverFlowTargetIndex = null;
+      this.coverFlowVelocity = clamp(
+        this.coverFlowVelocity + force,
+        -3.2,
+        3.2
+      );
+      this.startCoverFlowInertia();
+    },
+    startCoverFlowInertia() {
+      if (this.coverFlowFrame) return;
+      this.coverFlowAnimating = true;
+      this.coverFlowLastFrameTime = performance.now();
+      this.coverFlowFrame = window.requestAnimationFrame(this.tickCoverFlowInertia);
+    },
+    tickCoverFlowInertia(now) {
+      this.coverFlowFrame = null;
+      const total = this.filteredItems.length;
+      if (total <= 0) {
+        this.coverFlowAnimating = false;
+        return;
+      }
+      const maxIndex = total - 1;
+      const elapsed = Math.min(Math.max(now - this.coverFlowLastFrameTime, 8), 32);
+      const frameScale = elapsed / 16.67;
+      this.coverFlowLastFrameTime = now;
+
+      const snapIndex =
+        this.coverFlowTargetIndex === null
+          ? Math.round(this.coverFlowPosition)
+          : this.coverFlowTargetIndex;
+      const spring = (snapIndex - this.coverFlowPosition) * 0.085;
+      const friction = this.coverFlowTargetIndex === null ? 0.86 : 0.74;
+      this.coverFlowVelocity =
+        (this.coverFlowVelocity + spring * frameScale) *
+        Math.pow(friction, frameScale);
+      this.coverFlowPosition = clamp(
+        this.coverFlowPosition + this.coverFlowVelocity * frameScale,
+        0,
+        maxIndex
+      );
+
+      if (
+        (this.coverFlowPosition <= 0 && this.coverFlowVelocity < 0) ||
+        (this.coverFlowPosition >= maxIndex && this.coverFlowVelocity > 0)
+      ) {
+        this.coverFlowVelocity *= -0.22;
+      }
+
+      const roundedIndex = clamp(Math.round(this.coverFlowPosition), 0, maxIndex);
+      if (roundedIndex !== this.coverFlowIndex) {
+        this.coverFlowIndex = roundedIndex;
+        if (this.flowType === 'likedTracks') this.loadMoreLikedSongDetailsNearTail();
+      }
+
+      const settled =
+        Math.abs(this.coverFlowVelocity) < 0.004 &&
+        Math.abs(this.coverFlowPosition - roundedIndex) < 0.004;
+      if (settled) {
+        this.coverFlowPosition = roundedIndex;
+        this.coverFlowVelocity = 0;
+        this.coverFlowTargetIndex = null;
+        this.coverFlowAnimating = false;
+        this.saveLibraryPosition();
+        return;
+      }
+
+      this.coverFlowFrame = window.requestAnimationFrame(this.tickCoverFlowInertia);
     },
     coverFlowCardStyle(offset) {
       const direction = Math.sign(offset);
       const amount = Math.abs(offset);
       return {
-        '--coverflow-x': `${direction * Math.min(420, 170 * amount)}px`,
-        '--coverflow-z': `${-amount * 86}px`,
-        '--coverflow-rotate': `${-direction * Math.min(58, 24 + amount * 8)}deg`,
-        '--coverflow-scale': 1 - Math.min(amount * 0.09, 0.34),
-        '--coverflow-opacity': amount > 3 ? 0.22 : 1 - amount * 0.12,
-        '--coverflow-z-index': 20 - amount,
+        '--coverflow-x': `${direction * Math.min(520, 178 * amount)}px`,
+        '--coverflow-z': `${-amount * 92}px`,
+        '--coverflow-rotate': `${-direction * Math.min(67, 18 + amount * 12)}deg`,
+        '--coverflow-scale': 1 - Math.min(amount * 0.085, 0.36),
+        '--coverflow-opacity': amount > 4.8 ? 0 : 1,
+        '--coverflow-z-index': Math.round(30 - amount * 2),
       };
     },
     sidebarSwitchIcon(type) {
@@ -1328,6 +1424,9 @@ export default {
             0,
             maxIndex
           );
+          this.coverFlowPosition = this.coverFlowIndex;
+          this.coverFlowVelocity = 0;
+          this.coverFlowTargetIndex = null;
           const el = this.$refs.libraryContent;
           if (el) el.scrollTop = saved ? Number(saved.scrollTop) || 0 : 0;
           this.$nextTick(() =>
@@ -2171,14 +2270,18 @@ export default {
     )
     rotateY(var(--coverflow-rotate)) scale(var(--coverflow-scale));
   transform-style: preserve-3d;
-  transition: transform 420ms cubic-bezier(0.22, 0.9, 0.25, 1),
-    opacity 260ms ease;
+  transition: transform 260ms cubic-bezier(0.22, 0.9, 0.25, 1),
+    opacity 180ms ease;
   will-change: transform, opacity;
 
   &:focus-visible .coverflow-cover {
     outline: 2px solid var(--color-primary);
     outline-offset: 6px;
   }
+}
+
+.library-coverflow-mode.is-coverflow-moving .coverflow-card {
+  transition: transform 80ms linear, opacity 80ms linear;
 }
 
 .coverflow-cover {
