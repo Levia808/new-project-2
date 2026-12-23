@@ -64,7 +64,9 @@ export default {
 
 <style lang="scss" scoped>
 .shade {
-  background: rgba(255, 255, 255, 0.58);
+  background: rgba(20, 20, 28, 0.36);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   position: fixed;
   top: 0;
   bottom: 0;
@@ -77,15 +79,15 @@ export default {
 }
 
 .modal {
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 12px 16px -8px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(12px) opacity(1);
-  padding: 24px 0;
-  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border-hairline);
+  padding: 22px 0;
+  border-radius: var(--radius-lg, 16px);
   width: 50vw;
   margin: auto 0;
   font-size: 14px;
+  color: var(--color-text);
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -106,7 +108,7 @@ export default {
 
 @supports (-moz-appearance: none) {
   .modal {
-    background: var(--color-body-bg) !important;
+    background: var(--color-surface) !important;
   }
 }
 
@@ -120,55 +122,64 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 0 24px 24px 24px;
+  margin: 0 24px 20px 24px;
   .title {
-    font-weight: 600;
-    font-size: 20px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.02em;
   }
   button {
-    color: var(--color-text);
+    color: var(--color-secondary);
     border-radius: 50%;
     height: 32px;
     width: 32px;
     display: flex;
     justify-content: center;
     align-items: center;
-    opacity: 0.68;
-    transition: 0.2s;
+    transition: background var(--motion-dur-hover, 130ms) ease,
+      color var(--motion-dur-hover, 130ms) ease;
     &:hover {
-      opacity: 1;
-      background: var(--color-secondary-bg-for-transparent);
+      color: var(--color-text);
+      background: var(--color-surface-subtle);
     }
   }
   .svg-icon {
-    height: 18px;
-    width: 18px;
+    height: 16px;
+    width: 16px;
   }
 }
 
 .footer {
   padding-top: 16px;
   margin: 16px 24px 24px 24px;
-  border-top: 1px solid rgba(128, 128, 128, 0.18);
+  border-top: 1px solid var(--color-border-hairline);
   display: flex;
   justify-content: flex-end;
   margin-bottom: -8px;
   button {
     color: var(--color-text);
-    background: var(--color-secondary-bg-for-transparent);
-    border-radius: 8px;
-    padding: 6px 16px;
-    font-size: 14px;
-    margin-left: 12px;
-    transition: 0.2s;
+    background: var(--color-surface-subtle);
+    border-radius: var(--radius-sm, 8px);
+    padding: 7px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-left: 10px;
+    transition: transform var(--motion-dur-hover, 130ms) ease,
+      background var(--motion-dur-hover, 130ms) ease;
+    &:hover {
+      background: var(--color-surface-hover);
+    }
     &:active {
-      transform: scale(0.94);
+      transform: scale(0.96);
     }
   }
   button.primary {
-    color: var(--color-primary-bg);
-    background: var(--color-primary-gradient);
-    font-weight: 500;
+    color: #ffffff;
+    background: var(--color-primary);
+    font-weight: 600;
+    &:hover {
+      background: var(--color-primary-hover);
+    }
   }
   button.block {
     width: 100%;
@@ -181,13 +192,13 @@ export default {
 
 [data-theme='dark'] {
   .shade {
-    background: rgba(0, 0, 0, 0.38);
+    background: rgba(8, 7, 12, 0.56);
     color: var(--color-text);
   }
 
   .modal {
-    background: rgba(36, 36, 36, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border-subtle);
   }
 }
 </style>

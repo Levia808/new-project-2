@@ -127,6 +127,6 @@ export default {
 }
 
 .gradient {
-  background: linear-gradient(to left, #dd2476, #ff512f);
+  background: linear-gradient(135deg, var(--color-primary, #E94E62), #ff8066);
 }
 </style>

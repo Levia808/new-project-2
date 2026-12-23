@@ -1,6 +1,9 @@
-export const isWindows = process.platform === 'win32';
-export const isMac = process.platform === 'darwin';
-export const isLinux = process.platform === 'linux';
+import { desktop } from '@/electron/desktopBridge';
+
+const platform = desktop?.platform || (typeof window === 'undefined' ? process.platform : null);
+export const isWindows = platform === 'win32';
+export const isMac = platform === 'darwin';
+export const isLinux = platform === 'linux';
 export const isDevelopment = process.env.NODE_ENV === 'development';
 
 export const isCreateTray = isWindows || isLinux || isDevelopment;

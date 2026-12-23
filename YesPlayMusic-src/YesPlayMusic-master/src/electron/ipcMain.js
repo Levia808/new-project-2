@@ -1,9 +1,9 @@
 import { app, dialog, globalShortcut, ipcMain } from 'electron';
-import UNM from '@unblockneteasemusic/rust-napi';
 import { registerGlobalShortcut } from '@/electron/globalShortcut';
 import cloneDeep from 'lodash/cloneDeep';
 import shortcuts from '@/utils/shortcuts';
 import { createMenu } from './menu';
+import { desktopSettings, guardIpc } from './ipcPolicy';
 import { isCreateTray, isMac } from '@/utils/platform';
 
 const clc = require('@/electron/safeCliColor');
@@ -11,8 +11,7 @@ const log = text => {
   console.log(`${clc.blueBright('[ipcMain.js]')} ${text}`);
 };
 
-const exitAsk = (e, win) => {
-  e.preventDefault(); //阻止默认行为
+const exitAsk = win => {
   dialog
     .showMessageBox({
       type: 'info',
@@ -24,12 +23,9 @@ const exitAsk = (e, win) => {
     })
     .then(result => {
       if (result.response == 0) {
-        e.preventDefault(); //阻止默认行为
         win.minimize(); //调用 最小化实例方法
       } else if (result.response == 1) {
-        win = null;
-        //app.quit();
-        app.exit(); //exit()直接关闭客户端，不会执行quit();
+        app.exit(0);
       }
     })
     .catch(err => {
@@ -37,8 +33,7 @@ const exitAsk = (e, win) => {
     });
 };
 
-const exitAskWithoutMac = (e, win) => {
-  e.preventDefault(); //阻止默认行为
+const exitAskWithoutMac = win => {
   dialog
     .showMessageBox({
       type: 'info',
@@ -58,12 +53,9 @@ const exitAskWithoutMac = (e, win) => {
       }
 
       if (result.response === 0) {
-        e.preventDefault(); //阻止默认行为
         win.hide(); //调用 最小化实例方法
       } else if (result.response === 1) {
-        win = null;
-        //app.quit();
-        app.exit(); //exit()直接关闭客户端，不会执行quit();
+        app.exit(0);
       }
     })
     .catch(err => {
@@ -72,6 +64,7 @@ const exitAskWithoutMac = (e, win) => {
 };
 
 const client = require('discord-rich-presence')('818936529484906596');
+client.on('error', () => log('Discord presence unavailable'));
 
 /**
  * Make data a Buffer.
@@ -122,23 +115,14 @@ function parseSourceStringToList(executor, sourceString) {
   return sourceString
     .split(',')
     .map(s => s.trim().toLowerCase())
-    .filter(s => {
-      const isAvailable = availableSource.includes(s);
-
-      if (!isAvailable) {
-        log(`This source is not one of the supported source: ${s}`);
-      }
-
-      return isAvailable;
-    });
+    .filter(source => availableSource.includes(source));
 }
 
-export function initIpcMain(win, store, trayEventEmitter) {
-  // WIP: Do not enable logging as it has some issues in non-blocking I/O environment.
-  // UNM.enableLogging(UNM.LoggingType.ConsoleEnv);
-  const unmExecutor = new UNM.Executor();
+export function initIpcMain(win, store, trayEventEmitter, origin) {
+  const bridge = guardIpc(ipcMain, win, origin);
+  let unmExecutor;
 
-  ipcMain.handle(
+  bridge.handle(
     'unblock-music',
     /**
      *
@@ -147,7 +131,17 @@ export function initIpcMain(win, store, trayEventEmitter) {
      * @param {Record<string, any>} ncmTrack
      * @param {UNM.Context} context
      */
-    async (_, sourceListString, ncmTrack, context) => {
+    async (_, sourceListString, ncmTrack, options) => {
+      // Do not accept executable paths or arbitrary provider configuration from a page.
+      const context = {
+        enableFlac: options.enableFlac,
+        proxyUri: options.proxyUri ?? null,
+        searchMode: options.searchMode,
+        config: {
+          'joox:cookie': options.config?.['joox:cookie'] ?? null,
+          'qq:cookie': options.config?.['qq:cookie'] ?? null,
+        },
+      };
       // Formt the track input
       // FIXME: Figure out the structure of Track
       const song = {
@@ -166,14 +160,15 @@ export function initIpcMain(win, store, trayEventEmitter) {
           : [],
       };
 
-      const sourceList =
-        typeof sourceListString === 'string'
+      try {
+        // An optional native provider must not prevent the window from opening.
+        if (!unmExecutor) {
+          const { Executor } = require('@unblockneteasemusic/rust-napi');
+          unmExecutor = new Executor();
+        }
+        const sourceList = typeof sourceListString === 'string'
           ? parseSourceStringToList(unmExecutor, sourceListString)
           : ['ytdl', 'bilibili', 'pyncm', 'kugou'];
-      log(`[UNM] using source: ${sourceList.join(', ')}`);
-      log(`[UNM] using configuration: ${JSON.stringify(context)}`);
-
-      try {
         // TODO: tell users to install yt-dlp.
         const matchedAudio = await unmExecutor.search(
           sourceList,
@@ -188,54 +183,49 @@ export function initIpcMain(win, store, trayEventEmitter) {
         }
 
         log(`respond with retrieve song…`);
-        log(JSON.stringify(matchedAudio));
         return retrievedSong;
       } catch (err) {
-        const errorMessage = err instanceof Error ? `${err.message}` : `${err}`;
-        log(`UnblockNeteaseMusic failed: ${errorMessage}`);
+        log(`Alternate audio provider failed: ${err?.name || 'Error'}`);
         return null;
       }
     }
   );
 
-  ipcMain.on('close', e => {
+  bridge.on('close', () => {
     if (isMac) {
       win.hide();
-      exitAsk(e, win);
+      exitAsk(win);
     } else {
       let closeOpt = store.get('settings.closeAppOption');
       if (closeOpt === 'exit') {
-        win = null;
-        //app.quit();
-        app.exit(); //exit()直接关闭客户端，不会执行quit();
+        app.exit(0);
       } else if (closeOpt === 'minimizeToTray') {
-        e.preventDefault();
         win.hide();
       } else {
-        exitAskWithoutMac(e, win);
+        exitAskWithoutMac(win);
       }
     }
   });
 
-  ipcMain.on('minimize', () => {
+  bridge.on('minimize', () => {
     win.minimize();
   });
 
-  ipcMain.on('maximizeOrUnmaximize', () => {
+  bridge.on('maximizeOrUnmaximize', () => {
     win.isMaximized() ? win.unmaximize() : win.maximize();
   });
 
-  ipcMain.on('settings', (event, options) => {
-    store.set('settings', options);
-    if (options.enableGlobalShortcut) {
-      registerGlobalShortcut(win, store);
-    } else {
-      log('unregister global shortcut');
+  bridge.on('settings', (event, options) => {
+    const settings = desktopSettings(options);
+    const previous = store.get('settings.enableGlobalShortcut');
+    for (const [key, value] of Object.entries(settings)) store.set(`settings.${key}`, value);
+    if (settings.enableGlobalShortcut !== undefined && settings.enableGlobalShortcut !== previous) {
       globalShortcut.unregisterAll();
+      if (settings.enableGlobalShortcut) registerGlobalShortcut(win, store);
     }
   });
 
-  ipcMain.on('playDiscordPresence', (event, track) => {
+  bridge.on('playDiscordPresence', (event, track) => {
     client.updatePresence({
       details: track.name + ' - ' + track.ar.map(ar => ar.name).join(','),
       state: track.al.name,
@@ -248,7 +238,7 @@ export function initIpcMain(win, store, trayEventEmitter) {
     });
   });
 
-  ipcMain.on('pauseDiscordPresence', (event, track) => {
+  bridge.on('pauseDiscordPresence', (event, track) => {
     client.updatePresence({
       details: track.name + ' - ' + track.ar.map(ar => ar.name).join(','),
       state: track.al.name,
@@ -260,56 +250,48 @@ export function initIpcMain(win, store, trayEventEmitter) {
     });
   });
 
-  ipcMain.on('setProxy', (event, config) => {
-    const proxyRules = `${config.protocol}://${config.server}:${config.port}`;
-    store.set('proxy', proxyRules);
-    win.webContents.session.setProxy(
-      {
-        proxyRules,
-      },
-      () => {
-        log('finished setProxy');
-      }
-    );
-  });
+  const setProxy = proxyRules => win.webContents.session.setProxy(proxyRules ? { proxyRules } : {})
+    .then(() => store.set('proxy', proxyRules))
+    .catch(error => log(`Proxy change failed: ${error.name}`));
+  bridge.on('setProxy', (_, config) => setProxy(`${config.protocol}://${config.server}:${config.port}`));
+  bridge.on('removeProxy', () => setProxy(''));
 
-  ipcMain.on('removeProxy', (event, arg) => {
-    log('removeProxy');
-    win.webContents.session.setProxy({});
-    store.set('proxy', '');
-  });
-
-  ipcMain.on('switchGlobalShortcutStatusTemporary', (e, status) => {
+  bridge.on('switchGlobalShortcutStatusTemporary', (e, status) => {
     log('switchGlobalShortcutStatusTemporary');
     if (status === 'disable') {
       globalShortcut.unregisterAll();
-    } else {
+    } else if (store.get('settings.enableGlobalShortcut') !== false) {
       registerGlobalShortcut(win, store);
     }
   });
 
-  ipcMain.on('updateShortcut', (e, { id, type, shortcut }) => {
+  bridge.on('updateShortcut', (e, { id, type, shortcut }) => {
     log('updateShortcut');
-    let shortcuts = store.get('settings.shortcuts');
-    let newShortcut = shortcuts.find(s => s.id === id);
-    newShortcut[type] = shortcut;
-    store.set('settings.shortcuts', shortcuts);
+    const current = store.get('settings.shortcuts', cloneDeep(shortcuts));
+    const target = current.find(item => item.id === id);
+    if (!target) return;
+    target[type] = shortcut;
+    store.set('settings.shortcuts', current);
 
     createMenu(win, store);
     globalShortcut.unregisterAll();
-    registerGlobalShortcut(win, store);
+    if (store.get('settings.enableGlobalShortcut') !== false) registerGlobalShortcut(win, store);
   });
 
-  ipcMain.on('restoreDefaultShortcuts', () => {
+  bridge.on('restoreDefaultShortcuts', () => {
     log('restoreDefaultShortcuts');
     store.set('settings.shortcuts', cloneDeep(shortcuts));
 
     createMenu(win, store);
     globalShortcut.unregisterAll();
-    registerGlobalShortcut(win, store);
+    if (store.get('settings.enableGlobalShortcut') !== false) registerGlobalShortcut(win, store);
   });
 
-  ipcMain.handle('select-download-directory', async () => {
+  bridge.handle('aria-show-warning', (_, message) =>
+    dialog.showMessageBox(win, { type: 'warning', message }).then(() => undefined)
+  );
+
+  bridge.handle('select-download-directory', async () => {
     const result = await dialog.showOpenDialog(win, {
       title: '选择下载目录',
       properties: ['openDirectory', 'createDirectory'],
@@ -319,16 +301,16 @@ export function initIpcMain(win, store, trayEventEmitter) {
   });
 
   if (isCreateTray) {
-    ipcMain.on('updateTrayTooltip', (_, title) => {
+    bridge.on('updateTrayTooltip', (_, title) => {
       trayEventEmitter.emit('updateTooltip', title);
     });
-    ipcMain.on('updateTrayPlayState', (_, isPlaying) => {
+    bridge.on('updateTrayPlayState', (_, isPlaying) => {
       trayEventEmitter.emit('updatePlayState', isPlaying);
     });
-    ipcMain.on('updateTrayLikeState', (_, isLiked) => {
+    bridge.on('updateTrayLikeState', (_, isLiked) => {
       trayEventEmitter.emit('updateLikeState', isLiked);
     });
-    ipcMain.on('updateTrayIcon', () => {
+    bridge.on('updateTrayIcon', () => {
       trayEventEmitter.emit('updateIcon');
     });
   }

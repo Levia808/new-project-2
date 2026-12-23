@@ -1,3 +1,4 @@
+import { desktop } from '@/electron/desktopBridge';
 import Vue from 'vue';
 import VueGtag from 'vue-gtag';
 import App from './App.vue';
@@ -8,12 +9,14 @@ import '@/assets/icons';
 import '@/utils/filters';
 import './registerServiceWorker';
 import { dailyTask } from '@/utils/common';
+import { migrateLegacyAudioCache } from '@/utils/db';
 import '@/assets/css/global.scss';
 import NProgress from 'nprogress';
 
 window.resetApp = () => {
   localStorage.clear();
   indexedDB.deleteDatabase('yesplaymusic');
+  indexedDB.deleteDatabase('aria-audio-cache');
   document.cookie.split(';').forEach(function (c) {
     document.cookie = c
       .replace(/^ +/, '')
@@ -77,9 +80,39 @@ NProgress.configure({ showSpinner: false, trickleSpeed: 100 });
 });
 dailyTask();
 
-new Vue({
+const renderer = new Vue({
   i18n,
   store,
   router,
   render: h => h(App),
 }).$mount('#app');
+
+if (process.env.IS_ELECTRON) {
+  router.onReady(() => {
+    renderer.$nextTick(() => desktop?.uiMounted());
+  });
+}
+
+if (process.env.IS_ELECTRON === true) {
+  const migrateIdleCache = () => {
+    migrateLegacyAudioCache()
+      .then(result => {
+        if (result && (result.copied || result.alreadyPresent || result.oversized)) {
+          console.info('Legacy audio cache migration:', {
+            copied: result.copied,
+            alreadyPresent: result.alreadyPresent,
+            oversized: result.oversized,
+            skipped: result.skipped,
+            complete: result.complete,
+          });
+        }
+      })
+      .catch(error => console.warn('Legacy audio cache migration failed:', error.name));
+  };
+
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(migrateIdleCache, { timeout: 10000 });
+  } else {
+    window.setTimeout(migrateIdleCache, 3000);
+  }
+}

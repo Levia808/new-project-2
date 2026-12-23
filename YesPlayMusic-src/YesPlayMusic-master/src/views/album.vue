@@ -55,7 +55,7 @@
             :icon-button="true"
             :horizontal-padding="0"
             :color="dynamicDetail.isSub ? 'blue' : 'grey'"
-            :text-color="dynamicDetail.isSub ? '#335eea' : ''"
+            :text-color="dynamicDetail.isSub ? 'var(--color-primary)' : ''"
             :background-color="
               dynamicDetail.isSub ? 'var(--color-secondary-bg)' : ''
             "
@@ -329,41 +329,45 @@ export default {
 }
 .playlist-info {
   display: flex;
-  width: 78vw;
-  margin-bottom: 72px;
+  width: 100%;
+  margin-bottom: 56px;
   .info {
     display: flex;
     flex-direction: column;
     justify-content: center;
     flex: 1;
-    margin-left: 56px;
+    margin-left: 48px;
     color: var(--color-text);
     .title {
-      font-size: 56px;
-      font-weight: 700;
+      font-size: 38px;
+      font-weight: 740;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
     }
     .subtitle {
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 600;
+      color: var(--color-secondary);
+      margin-top: 4px;
     }
     .artist {
-      font-size: 18px;
-      opacity: 0.88;
-      margin-top: 24px;
+      font-size: 16px;
+      margin-top: 16px;
       a {
-        font-weight: 600;
+        font-weight: 640;
       }
     }
     .date-and-count {
-      font-size: 14px;
-      opacity: 0.68;
-      margin-top: 2px;
+      font-size: 13px;
+      color: var(--color-secondary);
+      margin-top: 4px;
     }
     .description {
       user-select: none;
-      font-size: 14px;
-      opacity: 0.68;
-      margin-top: 24px;
+      font-size: 13px;
+      color: var(--color-secondary);
+      line-height: 1.55;
+      margin-top: 18px;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
@@ -371,15 +375,15 @@ export default {
       cursor: pointer;
       white-space: pre-line;
       &:hover {
-        transition: opacity 0.3s;
-        opacity: 0.88;
+        transition: color var(--motion-dur-hover, 130ms) ease;
+        color: var(--color-text);
       }
     }
     .buttons {
-      margin-top: 32px;
+      margin-top: 26px;
       display: flex;
       button {
-        margin-right: 16px;
+        margin-right: 12px;
       }
     }
   }

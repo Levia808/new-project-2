@@ -115,29 +115,34 @@ export default {
 
 <style lang="scss" scoped>
 h1 {
-  margin-top: 36px;
-  margin-bottom: 18px;
+  margin-top: 28px;
+  margin-bottom: 16px;
+  font-size: 24px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
   cursor: default;
   color: var(--color-text);
   display: flex;
   justify-content: space-between;
+  align-items: center;
   button {
-    color: var(--color-text);
-    border-radius: 8px;
-    padding: 0 14px;
+    color: var(--color-secondary);
+    font-size: 13px;
+    border-radius: var(--radius-pill, 999px);
+    padding: 6px 14px;
     display: flex;
     justify-content: center;
     align-items: center;
-    transition: 0.2s;
-    opacity: 0.68;
-    font-weight: 500;
+    transition: background var(--motion-dur-hover, 130ms) ease,
+      color var(--motion-dur-hover, 130ms) ease,
+      transform var(--motion-dur-hover, 130ms) ease;
+    font-weight: 600;
     &:hover {
-      opacity: 1;
-      background: var(--color-secondary-bg);
+      color: var(--color-text);
+      background: var(--color-surface-subtle);
     }
     &:active {
-      opacity: 1;
-      transform: scale(0.92);
+      transform: scale(0.95);
     }
   }
 }

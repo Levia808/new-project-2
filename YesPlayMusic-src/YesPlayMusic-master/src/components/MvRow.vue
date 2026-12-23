@@ -123,9 +123,10 @@ export default {
   color: var(--color-text);
 
   .title {
-    font-size: 16px;
-    font-weight: 600;
-    opacity: 0.88;
+    margin-top: 8px;
+    font-size: 15px;
+    font-weight: 620;
+    line-height: 1.35;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -133,8 +134,9 @@ export default {
     word-break: break-all;
   }
   .artist {
+    margin-top: 3px;
     font-size: 12px;
-    opacity: 0.68;
+    color: var(--color-secondary);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -144,27 +146,32 @@ export default {
 
 .cover {
   position: relative;
-  transition: transform 0.3s;
+  transition: transform var(--motion-dur-hover, 130ms) var(--motion-ease-enter);
   &:hover {
     cursor: pointer;
+    transform: translateY(-2px);
   }
 }
 img {
-  border-radius: 0.75em;
+  border-radius: var(--radius-md, 12px);
   width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-xs);
   user-select: none;
 }
 
 .shadow {
   position: absolute;
-  top: 6px;
+  top: 8px;
   height: 100%;
   width: 100%;
-  filter: blur(16px) opacity(0.4);
-  transform: scale(0.9, 0.9);
+  filter: blur(16px) opacity(0.3);
+  transform: scale(0.92, 0.92);
   z-index: -1;
   background-size: cover;
-  border-radius: 0.75em;
+  border-radius: var(--radius-md, 12px);
 }
 
 .fade-enter-active,

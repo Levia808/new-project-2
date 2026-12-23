@@ -6,29 +6,91 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { spawn } from 'child_process';
+const { AUTH_HEADER, requestStatus } = require('./localApiTrust');
+const { backendEnvironment } = require('./qaIsolation.cjs');
 
-const NETEASE_URL_PORT = Number(process.env.NETEASE_URL_PORT || 51230);
+export let NETEASE_URL_PORT = Number(process.env.NETEASE_URL_PORT || 51230);
+
+export function configureNeteaseUrlPort(port) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error('Invalid Netease URL service port');
+  }
+  NETEASE_URL_PORT = port;
+}
 const BACKEND_DIR_NAME = 'Netease_url-main';
+const NETEASE_URL_PYTHON_RELATIVE_PATHS = [
+  path.join('.venv', 'python.exe'),
+  path.join('.venv', 'Scripts', 'python.exe'),
+  path.join('.venv', 'bin', 'python3'),
+  path.join('.venv', 'bin', 'python'),
+];
 
-function probeNeteaseUrlBackend() {
+function probeNeteaseUrlBackend(token) {
   return new Promise(resolve => {
+    let timer;
+    const done = ready => {
+      clearTimeout(timer);
+      resolve(ready);
+    };
     const req = http.get(
-      `http://127.0.0.1:${NETEASE_URL_PORT}/health`,
-      { timeout: 1500 },
+      `http://127.0.0.1:${NETEASE_URL_PORT}/health?probe=ready`,
+      { headers: { [AUTH_HEADER]: token } },
       res => {
-        res.resume();
-        resolve(res.statusCode >= 200 && res.statusCode < 500);
+        if (res.statusCode !== 200) {
+          done(false);
+          req.destroy();
+          return;
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => {
+          body += chunk;
+          if (body.length > 4096) {
+            done(false);
+            req.destroy();
+          }
+        });
+        res.on('error', () => done(false));
+        res.on('end', () => {
+          try {
+            const payload = JSON.parse(body);
+            done(payload.success === true && payload.data?.service === 'running');
+          } catch {
+            done(false);
+          }
+        });
       }
     );
-    req.on('timeout', () => {
+    timer = setTimeout(() => {
+      done(false);
       req.destroy();
-      resolve(false);
-    });
-    req.on('error', () => resolve(false));
+    }, 1500);
+    req.on('error', () => done(false));
   });
 }
 
+async function waitForNeteaseUrlBackend(token, isActive, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (isActive() && Date.now() < deadline) {
+    if (await probeNeteaseUrlBackend(token)) return isActive();
+    if (isActive()) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
+function hasBackendRuntime(dir) {
+  return (
+    fs.existsSync(path.join(dir, 'main.py')) &&
+    Boolean(resolveNeteaseUrlPython(dir))
+  );
+}
+
 function resolveNeteaseUrlBackendDir() {
+  if (app.isPackaged) {
+    // Installed builds must not launch a backend found in the caller's working directory.
+    const bundled = path.join(process.resourcesPath, BACKEND_DIR_NAME);
+    return hasBackendRuntime(bundled) ? bundled : undefined;
+  }
   const roots = [
     process.env.NETEASE_URL_BACKEND_DIR,
     process.resourcesPath,
@@ -50,13 +112,13 @@ function resolveNeteaseUrlBackendDir() {
     }
   }
 
-  return candidates.find(candidate => {
-    if (!candidate) return false;
-    return (
-      fs.existsSync(path.join(candidate, 'main.py')) &&
-      fs.existsSync(path.join(candidate, '.venv', 'Scripts', 'python.exe'))
-    );
-  });
+  return candidates.find(hasBackendRuntime);
+}
+
+function resolveNeteaseUrlPython(backendDir) {
+  return NETEASE_URL_PYTHON_RELATIVE_PATHS.map(relativePath =>
+    path.join(backendDir, relativePath)
+  ).find(candidate => fs.existsSync(candidate));
 }
 
 function resolveNeteaseUrlRuntimeRoot() {
@@ -100,32 +162,67 @@ function ensureNeteaseUrlRuntimeEnv() {
   };
 }
 
-export async function startNeteaseMusicApi() {
+export async function startNeteaseMusicApi(token) {
   // Let user know that the service is starting
   console.log(`${clc.redBright('[NetEase API]')} initiating NCM API`);
 
   // Load the NCM API.
-  await server.serveNcmApi({
-    port: 10754,
+  const provider = await server.serveNcmApi({
+    host: '127.0.0.1',
+    port: '0',
     moduleDefs: require('../ncmModDef'),
   });
+  const listener = provider.server;
+  // Replace the package's only request listener before awaiting any other I/O.
+  // Pin the package contract rather than leaving an unguarded fallback.
+  const handlers = listener.listeners('request');
+  if (handlers.length !== 1 || handlers[0] !== provider) {
+    listener.close();
+    throw new Error('Unexpected NetEase API listener contract');
+  }
+  listener.removeListener('request', provider);
+  listener.on('request', (req, res) => {
+    const status = requestStatus(req, token, { host: `127.0.0.1:${listener.address()?.port}` });
+    if (status) { res.writeHead(status).end(); return; }
+    delete req.headers[AUTH_HEADER];
+    provider(req, res);
+  });
+  if (!listener.listening) {
+    await new Promise((resolve, reject) => {
+      const onListening = () => {
+        listener.removeListener('error', onError);
+        resolve();
+      };
+      const onError = error => {
+        listener.removeListener('listening', onListening);
+        reject(error);
+      };
+      listener.once('listening', onListening);
+      listener.once('error', onError);
+    });
+  }
+  return listener;
 }
 
-export async function startNeteaseUrlBackend() {
-  if (await probeNeteaseUrlBackend()) {
-    console.log(`${clc.redBright('[Netease URL]')} backend already running`);
-    return null;
-  }
+export async function startNeteaseUrlBackend({ onChild, isStopping, token }) {
+  if (isStopping()) return false;
 
   const backendDir = resolveNeteaseUrlBackendDir();
   if (!backendDir) {
     console.warn(
-      `${clc.redBright('[Netease URL]')} backend not found. Set NETEASE_URL_BACKEND_DIR to the Netease_url-main path.`
+      `${clc.redBright('[Netease URL]')} ${app.isPackaged ? 'bundled backend runtime not found' : 'backend not found; set NETEASE_URL_BACKEND_DIR'}`
     );
-    return null;
+    return false;
   }
 
-  const python = path.join(backendDir, '.venv', 'Scripts', 'python.exe');
+  const python = resolveNeteaseUrlPython(backendDir);
+  if (!python) {
+    console.warn(
+      `${clc.redBright('[Netease URL]')} backend Python runtime not found in ${backendDir}.`
+    );
+    return false;
+  }
+
   let runtime;
   try {
     runtime = ensureNeteaseUrlRuntimeEnv();
@@ -133,26 +230,41 @@ export async function startNeteaseUrlBackend() {
     console.warn(
       `${clc.redBright('[Netease URL]')} failed to prepare writable runtime directory: ${error.message}`
     );
-    return null;
+    return false;
   }
 
-  const child = spawn(python, ['main.py'], {
+  const pythonArgs = app.isPackaged ? ['-E', '-s', '-B', '-X', 'utf8', 'main.py'] : ['main.py'];
+  const child = spawn(python, pythonArgs, {
     cwd: backendDir,
     windowsHide: true,
     env: {
-      ...process.env,
+      ...backendEnvironment(process.env),
       HOST: '127.0.0.1',
       PORT: String(NETEASE_URL_PORT),
+      ARIA_LOCAL_SESSION: token,
       PYTHONIOENCODING: 'utf-8',
+      RUNTIME_DIR: runtime.runtimeRoot,
       ...runtime.env,
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
 
+  onChild(child);
+  let active = true;
+  if (child.stderr) {
+    child.stderr.on('data', data => {
+      const message = String(data || '').trim();
+      if (message) {
+        console.warn(`${clc.redBright('[Netease URL]')} ${message}`);
+      }
+    });
+  }
   child.on('error', error => {
+    active = false;
     console.warn(`${clc.redBright('[Netease URL]')} failed to start: ${error.message}`);
   });
   child.on('exit', (code, signal) => {
+    active = false;
     console.log(
       `${clc.redBright('[Netease URL]')} backend exited with code ${code}, signal ${signal}`
     );
@@ -161,5 +273,16 @@ export async function startNeteaseUrlBackend() {
   console.log(
     `${clc.redBright('[Netease URL]')} starting backend on ${NETEASE_URL_PORT}, runtime ${runtime.runtimeRoot}`
   );
-  return child;
+  const ready = await waitForNeteaseUrlBackend(token, () => active && !isStopping());
+  if (isStopping()) return false;
+  if (!ready) {
+    console.warn(
+      `${clc.redBright('[Netease URL]')} backend did not become ready on ${NETEASE_URL_PORT} within 15 seconds`
+    );
+  } else {
+    console.log(
+      `${clc.redBright('[Netease URL]')} backend ready on ${NETEASE_URL_PORT}`
+    );
+  }
+  return ready;
 }

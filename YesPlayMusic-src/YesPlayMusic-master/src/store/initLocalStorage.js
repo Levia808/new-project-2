@@ -28,6 +28,7 @@ let localStorage = {
     scrollLayerMotionThreshold: 1.6,
     scrollLayerMotionDistance: 16,
     lyricFontSize: 28,
+    legacyNowPlaying: false,
     outputDevice: 'default',
     showPlaylistsByAppleMusic: true,
     enableUnblockNeteaseMusic: true,

@@ -22,9 +22,12 @@ export function search(params) {
     method: 'get',
     params,
   }).then(data => {
-    if (data.result?.song !== undefined)
-      data.result.song.songs = mapTrackPlayableStatus(data.result.song.songs);
-    return data;
+    const payload = data && typeof data === 'object' ? data : {};
+    const result = payload.result || payload.data?.result || {};
+    if (result.song !== undefined)
+      result.song.songs = mapTrackPlayableStatus(result.song.songs || []);
+    if (!payload.result) payload.result = result;
+    return payload;
   });
 }
 

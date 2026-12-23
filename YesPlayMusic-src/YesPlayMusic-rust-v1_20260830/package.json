@@ -1,0 +1,111 @@
+{
+  "name": "aria",
+  "version": "0.4.10",
+  "private": true,
+  "description": "Aria music player for Netease Music",
+  "author": "qier222<qier222@outlook.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Levia808/Aria.git"
+  },
+  "main": "background.js",
+  "scripts": {
+    "prepare:netease-url-backend": "node scripts/v1_20260627_prepare_netease_url_backend.js",
+    "prepare:linux-native-modules": "node scripts/v86_20260809_prepare_linux_native_modules.js",
+    "prepare:linux-runtime": "node scripts/v87_20260810_prepare_linux_runtime.js",
+    "build:perf-core": "node scripts/v89_20260830_build_perf_core.js",
+    "electron:build-win-installer": "npm run build:perf-core && vue-cli-service electron:build --win nsis",
+    "electron:build-win-dir": "vue-cli-service electron:build --dir --win",
+    "electron:build-linux-dir": "vue-cli-service electron:build --dir --linux",
+    "electron:build-linux-tar": "vue-cli-service electron:build --linux tar.gz",
+    "electron:build-linux-deb": "node scripts/v87_20260810_prepare_linux_runtime.js && vue-cli-service electron:build --dir --linux && node scripts/v88_20260810_build_linux_deb.js",
+    "electron:build-linux-deb:mirror": "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ vue-cli-service electron:build --linux deb",
+    "electron:build-linux": "vue-cli-service electron:build --linux"
+  },
+  "engines": {
+    "node": "14 || 16"
+  },
+  "dependencies": {
+    "@vue/compat": "3.5.22",
+    "@neteaseapireborn/api": "^4.29.7",
+    "@unblockneteasemusic/rust-napi": "^0.4.0",
+    "axios": "^0.26.1",
+    "change-case": "^4.1.2",
+    "cli-color": "^2.0.0",
+    "color": "^4.2.3",
+    "core-js": "^3.6.5",
+    "crypto-js": "^4.0.0",
+    "dayjs": "^1.8.36",
+    "dexie": "^3.0.3",
+    "discord-rich-presence": "^0.0.8",
+    "element-plus": "2.11.8",
+    "electron-context-menu": "^3.1.2",
+    "electron-debug": "^3.1.0",
+    "electron-devtools-installer": "^3.2",
+    "electron-icon-builder": "^2.0.1",
+    "electron-is-dev": "^2.0.0",
+    "electron-log": "^4.3.0",
+    "electron-store": "^8.0.1",
+    "electron-updater": "^5.0.1",
+    "esbuild": "^0.20.1",
+    "esbuild-loader": "^4.0.3",
+    "express": "^4.17.1",
+    "express-fileupload": "^1.2.0",
+    "express-http-proxy": "^1.6.2",
+    "extract-zip": "^2.0.1",
+    "howler": "^2.2.3",
+    "js-cookie": "^2.2.1",
+    "jsbi": "^4.1.0",
+    "lodash": "^4.17.20",
+    "md5": "^2.3.0",
+    "mpris-service": "^2.1.2",
+    "music-metadata": "^7.5.3",
+    "node-vibrant": "^3.2.1-alpha.1",
+    "nprogress": "^0.2.0",
+    "pac-proxy-agent": "^4.1.0",
+    "plyr": "^3.6.2",
+    "qrcode": "^1.4.4",
+    "register-service-worker": "^1.7.1",
+    "svg-sprite-loader": "^6.0.11",
+    "tunnel": "^0.0.6",
+    "vscode-codicons": "^0.0.17",
+    "vue": "3.5.22",
+    "vue-gtag": "2.1.2",
+    "vue-i18n": "11.4.17",
+    "vue-router": "4.6.4",
+    "vuex": "4.1.0",
+    "x11": "^2.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^17.0.0",
+    "@vue/cli-plugin-babel": "5.0.9",
+    "@vue/cli-plugin-pwa": "5.0.9",
+    "@vue/cli-service": "5.0.9",
+    "electron": "^13.6.7",
+    "electron-builder": "^23.0.0",
+    "eslint": "8.57.0",
+    "eslint-config-prettier": "^8.1.0",
+    "eslint-plugin-prettier": "^3.3.1",
+    "eslint-plugin-vue": "^7.9.0",
+    "husky": "^4.3.0",
+    "prettier": "2.5.1",
+    "sass": "^1.26.11",
+    "sass-loader": "^10.0.2",
+    "vue-cli-plugin-electron-builder": "~2.1.1"
+  },
+  "resolutions": {
+    "icon-gen": "3.0.0",
+    "degenerator": "2.2.0",
+    "electron-builder": "^23.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead"
+  ],
+  "husky": {
+    "hooks": {
+      "pre-commit": "npm run prettier"
+    }
+  }
+}

@@ -1,8 +1,10 @@
 const { TouchBar, nativeImage, ipcMain } = require('electron');
 const { TouchBarButton, TouchBarSpacer } = TouchBar;
+import { guardIpc } from './ipcPolicy';
 const path = require('path');
 
-export function createTouchBar(window) {
+export function createTouchBar(window, origin) {
+  const bridge = guardIpc(ipcMain, window, origin);
   const renderer = window.webContents;
 
   // Icon follow touchbar design guideline.
@@ -71,7 +73,7 @@ export function createTouchBar(window) {
     icon: getNativeIcon('next_up.png'),
   });
 
-  ipcMain.on('player', (e, { playing, likedCurrentTrack }) => {
+  bridge.on('player', (e, { playing, likedCurrentTrack }) => {
     playButton.icon =
       playing === true ? getNativeIcon('pause.png') : getNativeIcon('play.png');
     likeButton.icon = likedCurrentTrack

@@ -14,6 +14,42 @@ import {
   userAccount,
 } from '@/api/user';
 
+const INITIAL_LIKED_SONG_DETAILS = 64;
+const LIKED_SONG_DETAIL_REQUEST_CHUNK_SIZE = 100;
+const LIKED_SONG_DETAIL_BATCH_SIZE = 64;
+
+function extractPlaylistTrackIds(result) {
+  return (result.playlist?.trackIds || [])
+    .map(track => track && track.id)
+    .filter(Boolean);
+}
+
+function fetchTrackDetailsByIds(trackIds) {
+  if (trackIds.length === 0) return Promise.resolve([]);
+  const batches = [];
+  for (
+    let index = 0;
+    index < trackIds.length;
+    index += LIKED_SONG_DETAIL_REQUEST_CHUNK_SIZE
+  ) {
+    batches.push(
+      trackIds.slice(index, index + LIKED_SONG_DETAIL_REQUEST_CHUNK_SIZE)
+    );
+  }
+  return Promise.all(batches.map(batch => getTrackDetail(batch.join(',')))).then(
+    results =>
+      results.reduce((songs, result) => songs.concat(result.songs || []), [])
+  );
+}
+
+function resetLikedSongDetails(commit) {
+  commit('updateLikedXXX', { name: 'songsWithDetails', data: [] });
+  commit('updateLikedXXX', { name: 'songDetailTrackIds', data: [] });
+  commit('updateLikedXXX', { name: 'songsWithDetailsLoadedCount', data: 0 });
+  commit('updateLikedXXX', { name: 'songsWithDetailsLoading', data: false });
+  commit('updateLikedXXX', { name: 'songsWithDetailsFinished', data: true });
+}
+
 export default {
   showToast({ state, commit }, text) {
     if (state.toast.timer !== null) {
@@ -78,29 +114,107 @@ export default {
   },
   fetchLikedSongsWithDetails: ({ state, commit }) => {
     if (!state.data.likedSongPlaylistID) {
-      commit('updateLikedXXX', { name: 'songsWithDetails', data: [] });
+      resetLikedSongDetails(commit);
       return Promise.resolve();
     }
+    commit('updateLikedXXX', { name: 'songsWithDetailsLoading', data: true });
+    commit('updateLikedXXX', { name: 'songsWithDetailsFinished', data: false });
     return getPlaylistDetail(state.data.likedSongPlaylistID, true)
       .then(result => {
-        if (!result.playlist?.trackIds?.length) {
-          commit('updateLikedXXX', { name: 'songsWithDetails', data: [] });
+        const trackIds = extractPlaylistTrackIds(result);
+        if (trackIds.length === 0) {
+          resetLikedSongDetails(commit);
           return Promise.resolve();
         }
-        return getTrackDetail(
-          result.playlist.trackIds
-            .slice(0, 12)
-            .map(t => t.id)
-            .join(',')
-        ).then(result => {
+        const initialTrackIds = trackIds.slice(0, INITIAL_LIKED_SONG_DETAILS);
+        return fetchTrackDetailsByIds(initialTrackIds).then(songs => {
           commit('updateLikedXXX', {
             name: 'songsWithDetails',
-            data: result.songs,
+            data: songs,
+          });
+          commit('updateLikedXXX', { name: 'songDetailTrackIds', data: trackIds });
+          commit('updateLikedXXX', {
+            name: 'songsWithDetailsLoadedCount',
+            data: initialTrackIds.length,
+          });
+          commit('updateLikedXXX', {
+            name: 'songsWithDetailsFinished',
+            data: initialTrackIds.length >= trackIds.length,
           });
         });
       })
       .catch(() => {
         commit('updateLikedXXX', { name: 'songsWithDetails', data: [] });
+        commit('updateLikedXXX', { name: 'songDetailTrackIds', data: [] });
+        commit('updateLikedXXX', { name: 'songsWithDetailsLoadedCount', data: 0 });
+        commit('updateLikedXXX', { name: 'songsWithDetailsFinished', data: true });
+      })
+      .finally(() => {
+        commit('updateLikedXXX', { name: 'songsWithDetailsLoading', data: false });
+      });
+  },
+  fetchMoreLikedSongsWithDetails: ({ state, commit }) => {
+    if (
+      !state.data.likedSongPlaylistID ||
+      state.liked.songsWithDetailsLoading ||
+      state.liked.songsWithDetailsFinished
+    ) {
+      return Promise.resolve();
+    }
+
+    commit('updateLikedXXX', { name: 'songsWithDetailsLoading', data: true });
+
+    const ensureTrackIds =
+      state.liked.songDetailTrackIds && state.liked.songDetailTrackIds.length
+        ? Promise.resolve(state.liked.songDetailTrackIds)
+        : getPlaylistDetail(state.data.likedSongPlaylistID, true).then(
+            result => {
+              const trackIds = extractPlaylistTrackIds(result);
+              commit('updateLikedXXX', {
+                name: 'songDetailTrackIds',
+                data: trackIds,
+              });
+              return trackIds;
+            }
+          );
+
+    return ensureTrackIds
+      .then(trackIds => {
+        const loadedCount = state.liked.songsWithDetailsLoadedCount || 0;
+        const nextTrackIds = trackIds.slice(
+          loadedCount,
+          loadedCount + LIKED_SONG_DETAIL_BATCH_SIZE
+        );
+
+        if (nextTrackIds.length === 0) {
+          commit('updateLikedXXX', {
+            name: 'songsWithDetailsFinished',
+            data: true,
+          });
+          return Promise.resolve();
+        }
+
+        return fetchTrackDetailsByIds(nextTrackIds).then(songs => {
+          commit('updateLikedXXX', {
+            name: 'songsWithDetails',
+            data: (state.liked.songsWithDetails || []).concat(songs),
+          });
+          commit('updateLikedXXX', {
+            name: 'songsWithDetailsLoadedCount',
+            data: loadedCount + nextTrackIds.length,
+          });
+          commit('updateLikedXXX', {
+            name: 'songsWithDetailsFinished',
+            data: loadedCount + nextTrackIds.length >= trackIds.length,
+          });
+        });
+      })
+      .catch(() => Promise.resolve())
+      .finally(() => {
+        commit('updateLikedXXX', {
+          name: 'songsWithDetailsLoading',
+          data: false,
+        });
       });
   },
   fetchLikedPlaylist: ({ state, commit }) => {
@@ -111,7 +225,15 @@ export default {
       timestamp: new Date().getTime(),
     })
       .then(result => {
-        const playlist = result.playlist || result.data?.playlist || [];
+        // 兼容两种响应结构：
+        // - 原生 10754 路径: { playlist: [...] }
+        // - Netease URL bridge 路径: { data: { playlists: [...] } }
+        const playlist =
+          result.playlist ||
+          result.data?.playlist ||
+          result.playlists ||
+          result.data?.playlists ||
+          [];
         if (Array.isArray(playlist)) {
           commit('updateLikedXXX', {
             name: 'playlists',

@@ -1,9 +1,10 @@
 import { getCookie, isNeteaseUrlLoggedIn } from '@/utils/auth';
+import { getServiceBaseUrl } from '@/api/neteaseUrl';
 import { endGlobalLoading, startGlobalLoading } from '@/utils/globalLoading';
 import axios from 'axios';
 
-const DEFAULT_ELECTRON_API_URL = 'http://127.0.0.1:27232/api';
-const DEFAULT_ELECTRON_API_URL_DEV = 'http://127.0.0.1:10754';
+const DEFAULT_ELECTRON_API_URL = '/api';
+const DEFAULT_ELECTRON_API_URL_DEV = 'http://localhost:27232/api';
 const DEFAULT_WEB_API_URL = '/api';
 
 let baseURL = '';
@@ -31,14 +32,6 @@ function readSettings() {
   } catch {
     return {};
   }
-}
-
-function getNeteaseUrlBaseURL() {
-  return (
-    readSettings().neteaseUrlServiceBaseUrl ||
-    localStorage.getItem('neteaseUrlServiceBaseUrl') ||
-    'http://127.0.0.1:51230'
-  ).replace(/\/+$/, '');
 }
 
 const NETEASE_URL_COMPATIBLE_PATHS = new Set([
@@ -77,7 +70,7 @@ service.interceptors.request.use(function (config) {
   startGlobalLoading();
   if (!config.params) config.params = {};
   if (shouldUseNeteaseUrlBridge(config)) {
-    config.baseURL = getNeteaseUrlBaseURL();
+    config.baseURL = getServiceBaseUrl();
     config.__neteaseUrlBridge = true;
   }
   if (baseURL.length) {

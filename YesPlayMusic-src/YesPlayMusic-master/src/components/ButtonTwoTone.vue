@@ -61,36 +61,43 @@ export default {
 
 <style lang="scss" scoped>
 button {
-  height: 40px;
-  min-width: 40px;
+  height: 38px;
+  min-width: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  line-height: 18px;
-  font-weight: 600;
-  background-color: var(--color-primary-bg);
-  color: var(--color-primary);
-  margin-right: 12px;
-  transition: 0.2s;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 620;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  margin-right: 10px;
+  border-radius: var(--radius-pill, 999px);
+  transition: transform var(--motion-dur-hover, 130ms) ease,
+    background var(--motion-dur-hover, 130ms) ease,
+    opacity var(--motion-dur-hover, 130ms) ease;
   user-select: none;
   .svg-icon {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
   }
   &:hover {
-    transform: scale(1.06);
+    background-color: var(--color-primary-hover);
   }
   &:active {
-    transform: scale(0.94);
+    transform: scale(0.96);
   }
 }
 button.grey {
-  background-color: var(--color-secondary-bg);
+  background-color: var(--color-surface-subtle);
   color: var(--color-text);
-  opacity: 0.78;
+  border: 1px solid var(--color-border-hairline);
+  &:hover {
+    background-color: var(--color-surface-hover);
+  }
 }
 button.transparent {
   background-color: transparent;
+  color: var(--color-text);
 }
 </style>

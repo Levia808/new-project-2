@@ -1,0 +1,5 @@
+<svg aria-hidden="true" focusable="false" data-icon="about" class="svg-inline--fa fa-about fa-w-16" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M12 10.2v6.1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+  <circle cx="12" cy="7.9" r="1" fill="currentColor"/>
+</svg>

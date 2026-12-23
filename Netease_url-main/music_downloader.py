@@ -290,56 +290,7 @@ class MusicDownloader:
             return False
         return True
 
-    # ----------- 下载（同步） -----------
-
-    def download_music_file(
-        self,
-        music_id: int,
-        quality: str = "standard",
-        music_info: Optional[MusicInfo] = None,
-        cookies: Optional[Dict[str, str]] = None,
-        progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
-    ) -> DownloadResult:
-        """同步下载音乐到本地"""
-        try:
-            music_info = music_info or self.get_music_info(music_id, quality, cookies=cookies)
-            file_path = self._build_file_path(music_info)
-
-            # 已存在则直接返回
-            if file_path.exists():
-                return DownloadResult(
-                    success=True,
-                    file_path=str(file_path),
-                    file_size=file_path.stat().st_size,
-                    music_info=music_info,
-                )
-
-            # 流式下载
-            response = requests.get(music_info.download_url, stream=True, timeout=30)
-            response.raise_for_status()
-            with open(file_path, "wb") as f:
-                for chunk in response.iter_content(chunk_size=8192):
-                    if chunk:
-                        f.write(chunk)
-
-            # 写入元数据（失败不影响主流程）
-            self._write_metadata_with_ffmpeg(file_path, music_info)
-
-            return DownloadResult(
-                success=True,
-                file_path=str(file_path),
-                file_size=file_path.stat().st_size,
-                music_info=music_info,
-            )
-
-        except DownloadException:
-            raise
-        except requests.RequestException as e:
-            return DownloadResult(success=False, error_message=f"下载请求失败: {e}")
-        except Exception as e:
-            return DownloadResult(success=False, error_message=f"下载过程中发生错误: {e}")
-
-    # ----------- 下载（异步） -----------
+    # ----------- 下载（同步流式） -----------
 
     def download_music_file(
         self,
@@ -351,6 +302,8 @@ class MusicDownloader:
         pause_callback: Optional[Callable[[], None]] = None,
     ) -> DownloadResult:
         """Download music to disk, optionally reporting stream progress."""
+        response = None
+        temp_path: Optional[Path] = None
         try:
             music_info = music_info or self.get_music_info(music_id, quality, cookies=cookies)
             file_path = self._build_file_path(music_info)
@@ -366,20 +319,39 @@ class MusicDownloader:
                         "completed": True,
                     })
                 return DownloadResult(success=True, file_path=str(file_path), file_size=existing_size, music_info=music_info)
-            if file_path.exists():
-                try:
-                    file_path.unlink()
-                except OSError as e:
-                    return DownloadResult(success=False, error_message=f"无法替换不完整文件: {e}")
+
 
             response = requests.get(music_info.download_url, stream=True, timeout=30)
             response.raise_for_status()
-            total_size = music_info.file_size or int(response.headers.get("content-length") or 0)
+            if response.status_code == 206:
+                return DownloadResult(
+                    success=False,
+                    error_message="服务器返回部分内容，当前下载不支持断点续传",
+                )
+            response_length = response.headers.get("Content-Length")
+            content_encoding = response.headers.get("Content-Encoding", "").strip().lower()
+            exact_response_length = response_length is not None and content_encoding in ("", "identity")
+            if not exact_response_length:
+                response_length = None
+            try:
+                total_size = int(response_length) if response_length is not None else int(music_info.file_size or 0)
+            except (TypeError, ValueError):
+                return DownloadResult(success=False, error_message="下载响应长度无效")
+            if total_size < 0:
+                return DownloadResult(success=False, error_message="下载响应长度无效")
+
             current_size = 0
             started_at = time.monotonic()
             last_report_at = started_at
 
-            with open(file_path, "wb") as f:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                prefix=f".{file_path.stem}.",
+                suffix=f".part{file_path.suffix}",
+                dir=str(file_path.parent),
+                delete=False,
+            ) as f:
+                temp_path = Path(f.name)
                 for chunk in response.iter_content(chunk_size=8192):
                     if pause_callback:
                         pause_callback()
@@ -396,20 +368,36 @@ class MusicDownloader:
                                 "total_size": total_size,
                                 "progress": min((current_size / total_size * 100) if total_size else 0, 100),
                                 "speed": current_size / elapsed,
-                                "completed": bool(total_size and current_size >= total_size),
+                                "completed": False,
                             })
                             last_report_at = now
+                f.flush()
+                os.fsync(f.fileno())
 
-            self._write_metadata_with_ffmpeg(file_path, music_info)
-
-            final_size = file_path.stat().st_size
-            if final_size <= 0:
+            response.close()
+            response = None
+            if current_size <= 0:
                 return DownloadResult(success=False, error_message="下载结果为空文件")
-            if total_size and final_size < max(1, int(total_size) * 0.98):
+            if exact_response_length and current_size != total_size:
                 return DownloadResult(
                     success=False,
-                    error_message=f"下载文件不完整: {final_size}/{total_size} 字节",
+                    error_message=f"下载文件不完整: {current_size}/{total_size} 字节",
                 )
+            if not exact_response_length and total_size and current_size < max(1, int(total_size * 0.98)):
+                return DownloadResult(
+                    success=False,
+                    error_message=f"下载文件不完整: {current_size}/{total_size} 字节",
+                )
+
+            # Keep the recognizable audio suffix so FFmpeg can select its muxer.
+            if not self._write_metadata_with_ffmpeg(temp_path, music_info):
+                return DownloadResult(success=False, error_message="音频元数据处理失败")
+            final_size = temp_path.stat().st_size
+            if final_size <= 0:
+                return DownloadResult(success=False, error_message="下载结果为空文件")
+            os.replace(temp_path, file_path)
+            temp_path = None
+
             if progress_callback:
                 elapsed = max(time.monotonic() - started_at, 0.001)
                 progress_callback({
@@ -425,10 +413,17 @@ class MusicDownloader:
         except DownloadException:
             raise
         except requests.RequestException as e:
-            return DownloadResult(success=False, error_message=f"下载请求失败: {e}")
+            return DownloadResult(success=False, error_message=f"下载请求失败: {type(e).__name__}")
         except Exception as e:
-            return DownloadResult(success=False, error_message=f"下载过程中发生错误: {e}")
-
+            return DownloadResult(success=False, error_message=f"下载过程中发生错误: {type(e).__name__}")
+        finally:
+            if response is not None:
+                response.close()
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
     async def download_music_file_async(
         self,
         music_id: int,
@@ -598,9 +593,13 @@ class MusicDownloader:
 
         # 临时输出文件：保留原扩展名在最后，便于 ffmpeg 识别 muxer
         # 例: 艾辰 - 错位时空.tagging.flac
-        tmp_output = file_path.with_name(
-            file_path.stem + ".tagging" + file_path.suffix
+        fd, tmp_output_name = tempfile.mkstemp(
+            prefix=f".{file_path.stem}.",
+            suffix=f".tagging{file_ext}",
+            dir=str(file_path.parent),
         )
+        os.close(fd)
+        tmp_output = Path(tmp_output_name)
         # 临时封面文件
         cover_tmp: Optional[str] = None
 
@@ -615,7 +614,7 @@ class MusicDownloader:
                     with open(cover_tmp, "wb") as cf:
                         cf.write(pic_resp.content)
                 except Exception as e:
-                    print(f"封面下载失败，跳过封面写入: {e}")
+                    print(f"封面下载失败，跳过封面写入: {type(e).__name__}")
                     cover_tmp = None
 
             # 构造 ffmpeg 命令
@@ -663,7 +662,7 @@ class MusicDownloader:
 
             if result.returncode == 0 and tmp_output.exists():
                 # 原子替换原文件
-                shutil.move(str(tmp_output), str(file_path))
+                os.replace(tmp_output, file_path)
                 return True
 
             print(

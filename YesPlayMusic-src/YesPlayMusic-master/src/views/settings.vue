@@ -457,9 +457,7 @@
           </div>
           <div class="right">
             <select v-model="cacheLimit">
-              <option :value="false">
-                {{ $t('settings.cacheLimit.none') }}
-              </option>
+
               <option :value="512"> 500MB </option>
               <option :value="1024"> 1GB </option>
               <option :value="2048"> 2GB </option>
@@ -743,6 +741,15 @@
           </div>
         </div>
         <div class="item">
+          <div class="left"><div class="title">使用旧版播放页</div></div>
+          <div class="right">
+            <div class="toggle">
+              <input id="legacy-now-playing" aria-label="使用旧版播放页" type="checkbox" :checked="settings.legacyNowPlaying" @change="$store.commit('updateSettings', { key: 'legacyNowPlaying', value: $event.target.checked })" />
+              <label for="legacy-now-playing"></label>
+            </div>
+          </div>
+        </div>
+        <div class="item">
           <div class="left">
             <div class="title"> {{ $t('settings.lyricFontSize.text') }} </div>
           </div>
@@ -920,27 +927,6 @@
                 v-model="unmQQCookie"
                 class="text-input margin-right-0"
                 placeholder="uin=..; qm_keyst=..;"
-              />
-            </div>
-          </div>
-
-          <div class="item">
-            <div class="left">
-              <div class="title"> {{ $t('settings.unm.ytdl') }} </div>
-              <div class="description">
-                <a
-                  href="https://github.com/UnblockNeteaseMusic/server-rust/tree/main/engines#ytdlexe-設定說明"
-                  target="_blank"
-                  >{{ $t('settings.unm.cookie.desc1') }}
-                </a>
-                {{ $t('settings.unm.cookie.desc2') }}
-              </div>
-            </div>
-            <div class="right">
-              <input
-                v-model="unmYtDlExe"
-                class="text-input margin-right-0"
-                placeholder="ex. youtube-dl"
               />
             </div>
           </div>
@@ -1358,7 +1344,8 @@ import {
   changeThemeColor,
   bytesToSize,
 } from '@/utils/common';
-import { countDBSize, clearDB } from '@/utils/db';
+import { countDBSize, clearDB, trimAudioCache } from '@/utils/db';
+import { MAX_AUDIO_CACHE_MIB } from '@/utils/audioCache';
 import SquareLoader from '@/components/SquareLoader.vue';
 import {
   checkQrLogin,
@@ -1375,10 +1362,7 @@ import {
 } from '@/api/neteaseUrl';
 import pkg from '../../package.json';
 
-const electron =
-  process.env.IS_ELECTRON === true ? window.require('electron') : null;
-const ipcRenderer =
-  process.env.IS_ELECTRON === true ? electron.ipcRenderer : null;
+import { desktop } from '@/electron/desktopBridge';
 
 const validShortcutCodes = ['=', '-', '~', '[', ']', ';', "'", ',', '.', '/'];
 
@@ -1602,7 +1586,7 @@ export default {
           value,
         });
         if (this.isElectron) {
-          ipcRenderer.send('updateTrayIcon', value);
+          desktop.updateTrayIcon();
         }
       },
     },
@@ -2032,13 +2016,16 @@ export default {
     },
     cacheLimit: {
       get() {
-        return this.settings.cacheLimit || false;
+        return this.settings.cacheLimit || MAX_AUDIO_CACHE_MIB;
       },
       set(value) {
         this.$store.commit('updateSettings', {
           key: 'cacheLimit',
           value,
         });
+        trimAudioCache(value)
+          .then(() => this.countDBSize())
+          .catch(() => this.showToast('无法调整音频缓存容量'));
       },
     },
     proxyProtocol: {
@@ -2049,7 +2036,7 @@ export default {
         let config = this.settings.proxyConfig || {};
         config.protocol = value;
         if (value === 'noProxy') {
-          ipcRenderer.send('removeProxy');
+          desktop.removeProxy();
           this.showToast('已关闭代理');
         }
         this.$store.commit('updateSettings', {
@@ -2176,17 +2163,6 @@ export default {
         });
       },
     },
-    unmYtDlExe: {
-      get() {
-        return this.settings.unmYtDlExe || '';
-      },
-      set(value) {
-        this.$store.commit('updateSettings', {
-          key: 'unmYtDlExe',
-          value: value.length && value,
-        });
-      },
-    },
     enableCustomTitlebar: {
       get() {
         return this.settings.linuxEnableCustomTitlebar;
@@ -2222,6 +2198,7 @@ export default {
     this.refreshNeteaseUrlDownloadDirectory(false);
   },
   beforeDestroy() {
+    this.stopLastfmListener?.();
     this.stopNeteaseUrlQrPolling();
     if (this.loadingMotionBounceTimer) {
       clearTimeout(this.loadingMotionBounceTimer);
@@ -2474,8 +2451,8 @@ export default {
           },
           {
             level: this.musicQuality,
-            probeAccount: true,
-            verifyParse: true,
+            probeAccount: false,
+            verifyParse: false,
           }
         )
           .then(result => {
@@ -2525,8 +2502,8 @@ export default {
       startBrowserCookieLogin({
         level: this.musicQuality,
         timeout: 240,
-        probeAccount: true,
-        verifyParse: true,
+        probeAccount: false,
+        verifyParse: false,
       })
         .then(result => {
           this.syncNeteaseUrlLoginState(result.member || result);
@@ -2621,13 +2598,13 @@ export default {
         });
     },
     setNeteaseUrlDownloadDirectory() {
-      if (!ipcRenderer) {
+      if (!desktop) {
         this.showToast('当前环境不支持系统目录选择，请手动输入路径后保存');
         return;
       }
       this.neteaseUrlDownloadDirectoryLoading = true;
-      ipcRenderer
-        .invoke('select-download-directory')
+      desktop
+        .selectDownloadDirectory()
         .then(directory => {
           if (!directory) return null;
           this.neteaseUrlDownloadDirectory = directory;
@@ -2696,32 +2673,31 @@ export default {
         });
     },
     countDBSize() {
-      countDBSize().then(data => {
-        if (data === undefined) {
-          this.tracksCache = {
-            size: '0KB',
-            length: 0,
-          };
-          return;
-        }
+      return countDBSize().then(data => {
         this.tracksCache.size = bytesToSize(data.bytes);
         this.tracksCache.length = data.length;
-      });
+      }).catch(() => this.showToast('无法读取缓存容量'));
     },
     clearCache() {
-      clearDB().then(() => {
-        this.countDBSize();
-      });
+      return clearDB().then(() => this.countDBSize())
+        .catch(() => this.showToast('清理缓存失败'));
     },
     lastfmConnect() {
       lastfmAuth();
-      let lastfmChecker = setInterval(() => {
-        const session = localStorage.getItem('lastfm');
-        if (session) {
-          this.$store.commit('updateLastfm', JSON.parse(session));
-          clearInterval(lastfmChecker);
-        }
-      }, 1000);
+      if (this.isElectron) return;
+      if (this.stopLastfmListener) this.stopLastfmListener();
+      const listener = event => {
+        if (event.key !== 'lastfm' || !event.newValue) return;
+        this.$store.commit('updateLastfm', JSON.parse(event.newValue));
+        this.stopLastfmListener();
+      };
+      const timer = setTimeout(() => this.stopLastfmListener?.(), 120000);
+      this.stopLastfmListener = () => {
+        window.removeEventListener('storage', listener);
+        clearTimeout(timer);
+        this.stopLastfmListener = null;
+      };
+      window.addEventListener('storage', listener);
     },
     lastfmDisconnect() {
       localStorage.removeItem('lastfm');
@@ -2735,9 +2711,9 @@ export default {
         !config.port ||
         config.protocol === 'noProxy'
       ) {
-        ipcRenderer.send('removeProxy');
+        desktop.removeProxy();
       } else {
-        ipcRenderer.send('setProxy', config);
+        desktop.setProxy(config);
       }
       this.showToast('已更新代理设置');
     },
@@ -2772,7 +2748,7 @@ export default {
       }
       this.shortcutInput = { id, type, recording: true };
       this.recordedShortcut = [];
-      ipcRenderer.send('switchGlobalShortcutStatusTemporary', 'disable');
+      desktop.temporarilySetShortcuts('disable');
     },
     handleShortcutKeydown(e) {
       if (this.shortcutInput.recording === false) return;
@@ -2804,7 +2780,7 @@ export default {
         shortcut: this.recordedShortcutComputed,
       };
       this.$store.commit('updateShortcut', payload);
-      ipcRenderer.send('updateShortcut', payload);
+      desktop.updateShortcut(payload);
       this.showToast('快捷键已保存');
       this.recordedShortcut = [];
     },
@@ -2812,11 +2788,11 @@ export default {
       if (this.shortcutInput.recording === false) return;
       this.shortcutInput = { id: '', type: '', recording: false };
       this.recordedShortcut = [];
-      ipcRenderer.send('switchGlobalShortcutStatusTemporary', 'enable');
+      desktop.temporarilySetShortcuts('enable');
     },
     restoreDefaultShortcuts() {
       this.$store.commit('restoreDefaultShortcuts');
-      ipcRenderer.send('restoreDefaultShortcuts');
+      desktop.restoreDefaultShortcuts();
     },
   },
 };
@@ -2874,21 +2850,27 @@ export default {
 }
 .settings-menu-card {
   width: 100%;
-  min-height: 116px;
+  min-height: 104px;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 20px;
-  padding: 22px;
-  border-radius: 18px;
+  gap: 18px;
+  padding: 20px;
+  border-radius: var(--radius-lg, 16px);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-xs);
   text-align: left;
-  background: var(--color-secondary-bg);
+  background: var(--color-surface);
   color: var(--color-text);
-  transition: transform 0.22s cubic-bezier(0.22, 0.9, 0.25, 1),
-    background 0.22s ease;
+  transition: transform var(--motion-dur-hover, 130ms) var(--motion-ease-enter),
+    background var(--motion-dur-hover, 130ms) ease,
+    border-color var(--motion-dur-hover, 130ms) ease,
+    box-shadow var(--motion-dur-hover, 130ms) ease;
   &:hover {
     transform: translateY(-2px);
-    background: var(--color-primary-bg-for-transparent);
+    background: var(--color-surface-elevated, var(--color-surface));
+    border-color: var(--color-border-subtle);
+    box-shadow: var(--shadow-sm);
   }
   &:active {
     transform: translateY(0) scale(0.99);
@@ -3026,11 +3008,13 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--color-secondary-bg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-xs);
   color: var(--color-text);
   padding: 16px 20px;
-  border-radius: 16px;
-  margin-bottom: 48px;
+  border-radius: var(--radius-lg, 16px);
+  margin-bottom: 36px;
   img.avatar {
     border-radius: 50%;
     height: 64px;
@@ -3085,8 +3069,8 @@ h3 {
       }
       &:hover {
         opacity: 1;
-        background: #eaeffd;
-        color: #335eea;
+        background: var(--color-primary-bg);
+        color: var(--color-primary);
       }
       &:active {
         opacity: 1;
@@ -3191,7 +3175,7 @@ input.text-input.margin-right-0 {
 }
 .settings-account-panel,
 .settings-account-service-panel {
-  --account-accent: #002fa7;
+  --account-accent: var(--color-primary);
 
   .item {
     gap: 18px;

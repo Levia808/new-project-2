@@ -6,25 +6,57 @@
     <main
       ref="card"
       class="card"
-      :class="{ 'is-active': isActive }"
+      :class="{ 'is-active': isActive, 'is-flipped': isCardFlipped }"
+      role="button"
+      tabindex="0"
       @pointerenter="onCardEnter"
       @pointermove="onCardMove"
       @pointerleave="onCardLeave"
+      @click="toggleCardFlip"
+      @keydown.enter.prevent="toggleCardFlip"
+      @keydown.space.prevent="toggleCardFlip"
     >
-      <section class="hero">
-        <div class="avatar-wrap">
-          <img
-            class="avatar"
-            src="D:/Blog/素材/IMG_7347.JPG"
-            alt="Levia avatar"
-          />
-        </div>
-        <div class="copy">
-          <p class="eyebrow">About</p>
-          <h1>Levia</h1>
-          <p class="id">id: Levia</p>
-        </div>
-      </section>
+      <div class="card-inner">
+        <section class="card-face card-front hero">
+          <div class="avatar-wrap">
+            <img
+              class="avatar"
+              src="D:/Blog/素材/IMG_7347.JPG"
+              alt="Levia avatar"
+            />
+          </div>
+          <div class="copy">
+            <p class="eyebrow">About</p>
+            <h1>Levia</h1>
+            <p class="id">id: Levia</p>
+          </div>
+        </section>
+
+        <section :key="logoRevealKey" class="card-face card-back">
+          <div
+            class="logo-reveal"
+            :data-reveal="logoRevealKey"
+            aria-label="ARIA"
+          >
+            <div class="logo-grid" aria-hidden="true">
+              <span class="logo-shard shard-a"></span>
+              <span class="logo-shard shard-r"></span>
+              <span class="logo-shard shard-i"></span>
+              <span class="logo-shard shard-a2"></span>
+              <span class="logo-line line-top"></span>
+              <span class="logo-line line-bottom"></span>
+              <span class="logo-spark spark-left"></span>
+              <span class="logo-spark spark-right"></span>
+            </div>
+            <div class="logo-word" aria-hidden="true">
+              <span>A</span>
+              <span>R</span>
+              <span>I</span>
+              <span>A</span>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 </template>
@@ -35,6 +67,8 @@ export default {
   data() {
     return {
       isActive: false,
+      isCardFlipped: false,
+      logoRevealKey: 0,
       isLeaving: false,
       exitTimer: null,
       state: {
@@ -110,6 +144,13 @@ export default {
     },
     preventDefaultAction(event) {
       event.preventDefault();
+    },
+    toggleCardFlip() {
+      if (this.isLeaving) return;
+      this.isCardFlipped = !this.isCardFlipped;
+      if (this.isCardFlipped) {
+        this.logoRevealKey += 1;
+      }
     },
     clamp(value, min, max) {
       return Math.max(min, Math.min(max, value));
@@ -618,6 +659,8 @@ void main() {
   -webkit-backdrop-filter: blur(22px) saturate(140%);
   transform-style: preserve-3d;
   will-change: transform;
+  cursor: pointer;
+  outline: none;
 }
 
 .card.is-active {
@@ -626,10 +669,221 @@ void main() {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+.card:focus-visible {
+  border-color: rgba(177, 211, 255, 0.44);
+  box-shadow: 0 40px 110px rgba(0, 0, 0, 0.52),
+    0 0 0 3px rgba(93, 156, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.card-inner {
+  position: relative;
+  min-height: 304px;
+  transform-style: preserve-3d;
+  transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.card.is-flipped .card-inner {
+  transform: rotateY(180deg);
+}
+
 .hero {
   display: block;
   min-height: 304px;
   position: relative;
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: transparent;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.card-front {
+  opacity: 1;
+  visibility: visible;
+  background: transparent;
+  transform: rotateY(0deg);
+}
+
+.card-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  background: transparent;
+  transform: rotateY(180deg);
+}
+
+.card.is-flipped .card-front {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.card.is-flipped .card-back {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 360ms, 360ms;
+}
+
+.logo-reveal {
+  position: relative;
+  width: min(100%, 340px);
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(235, 246, 255, 0.96);
+  transform: translateZ(38px);
+}
+
+.logo-grid {
+  position: absolute;
+  inset: 12px 0;
+}
+
+.logo-shard,
+.logo-line,
+.logo-spark {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.logo-shard {
+  border: 1px solid rgba(177, 211, 255, 0.55);
+  background: linear-gradient(
+    135deg,
+    rgba(101, 173, 255, 0.28),
+    rgba(255, 255, 255, 0.04)
+  );
+  box-shadow: 0 0 34px rgba(89, 157, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: logoShardIn 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.shard-a {
+  width: 74px;
+  height: 118px;
+  left: 8px;
+  top: 42px;
+  clip-path: polygon(50% 0, 100% 100%, 70% 100%, 50% 52%, 30% 100%, 0 100%);
+  animation-delay: 120ms;
+}
+
+.shard-r {
+  width: 82px;
+  height: 116px;
+  left: 88px;
+  top: 40px;
+  clip-path: polygon(0 0, 68% 0, 100% 28%, 78% 54%, 100% 100%, 66% 100%, 48% 62%, 30% 62%, 30% 100%, 0 100%);
+  animation-delay: 210ms;
+}
+
+.shard-i {
+  width: 38px;
+  height: 116px;
+  left: 184px;
+  top: 40px;
+  clip-path: polygon(10% 0, 90% 0, 90% 100%, 10% 100%);
+  animation-delay: 300ms;
+}
+
+.shard-a2 {
+  width: 74px;
+  height: 118px;
+  right: 8px;
+  top: 42px;
+  clip-path: polygon(50% 0, 100% 100%, 70% 100%, 50% 52%, 30% 100%, 0 100%);
+  animation-delay: 390ms;
+}
+
+.logo-line {
+  height: 1px;
+  left: 18px;
+  right: 18px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(177, 211, 255, 0.66),
+    transparent
+  );
+  transform-origin: center;
+  animation: logoLineIn 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.line-top {
+  top: 26px;
+  animation-delay: 80ms;
+}
+
+.line-bottom {
+  bottom: 24px;
+  animation-delay: 460ms;
+}
+
+.logo-spark {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(202, 228, 255, 0.92);
+  box-shadow: 0 0 22px rgba(101, 173, 255, 0.8);
+  animation: logoSparkIn 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.spark-left {
+  left: 0;
+  top: 24px;
+  animation-delay: 520ms;
+}
+
+.spark-right {
+  right: 0;
+  bottom: 21px;
+  animation-delay: 620ms;
+}
+
+.logo-word {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(52px, 11vw, 86px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-shadow: 0 0 26px rgba(101, 173, 255, 0.38);
+}
+
+.logo-word span {
+  opacity: 0;
+  transform: translateY(18px) scale(0.94);
+  animation: logoLetterIn 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.logo-word span:nth-child(1) {
+  animation-delay: 560ms;
+}
+
+.logo-word span:nth-child(2) {
+  animation-delay: 640ms;
+}
+
+.logo-word span:nth-child(3) {
+  animation-delay: 720ms;
+}
+
+.logo-word span:nth-child(4) {
+  animation-delay: 800ms;
 }
 
 .avatar-wrap {
@@ -695,6 +949,58 @@ h1 {
   color: var(--muted);
 }
 
+@keyframes logoShardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) rotateX(42deg) scale(0.82);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes logoLineIn {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes logoSparkIn {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.4);
+  }
+  to {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
+@keyframes logoLetterIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
 @media (max-width: 720px) {
   .card {
     min-height: 420px;
@@ -703,6 +1009,16 @@ h1 {
   }
   .hero {
     text-align: center;
+  }
+  .card-inner {
+    min-height: 376px;
+  }
+  .logo-reveal {
+    height: 292px;
+  }
+  .logo-grid {
+    inset: 48px 0;
+    transform: scale(0.86);
   }
   .copy {
     left: 50%;

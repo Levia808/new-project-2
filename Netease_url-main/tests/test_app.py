@@ -137,6 +137,14 @@ class AppRegressionTests(unittest.TestCase):
         self.assertEqual(cookies["__csrf"], "header_csrf")
         self.assertEqual(cookies["NMTID"], "header_nmtid")
 
+    def test_parse_cookie_string_accepts_utf8_bom(self):
+        cookies = music_api.parse_cookie_string(
+            "\ufeffMUSIC_U=bom_music_u; __csrf=bom_csrf"
+        )
+
+        self.assertEqual(cookies["MUSIC_U"], "bom_music_u")
+        self.assertEqual(cookies["__csrf"], "bom_csrf")
+
     def test_parse_cookie_string_extracts_cookie_from_copied_request_headers(self):
         cookies = music_api.parse_cookie_string(
             "GET / HTTP/1.1\n"
@@ -332,6 +340,15 @@ class AppRegressionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("external_api", response.get_json()["data"])
         name_mock.assert_not_called()
+
+    def test_health_readiness_probe_skips_diagnostics(self):
+        with patch("main.load_cookies", return_value={}) as load_cookies, patch("main.shutil.which", return_value=None) as which:
+            response = self.client.get("/health?probe=ready")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"], {"service": "running"})
+        load_cookies.assert_not_called()
+        which.assert_not_called()
 
     def test_health_reports_runtime_resource_status(self):
         response = self.client.get("/health")
@@ -756,6 +773,25 @@ class AppRegressionTests(unittest.TestCase):
         self.assertNotIn("qr_music_u", text)
         self.assertNotIn("qr_csrf", text)
         profile_mock.assert_called_once()
+
+    def test_login_cookie_bridge_uses_header_without_json_cookie_leak(self):
+        with patch.object(main.QRLoginManager, "check_qr_login", return_value=(
+            803,
+            {"MUSIC_U": "qr_music_u", "__csrf": "qr_csrf"},
+        )), patch("main.account_profile", return_value={
+            "userId": 123,
+            "nickname": "qr user",
+        }):
+            response = self.client.post("/api/qr-login/status", json={
+                "qr_key": "mock-key",
+                "probe_account": True,
+            })
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertNotIn("yesplay_cookie", payload["data"])
+        self.assertIn("MUSIC_U=qr_music_u", response.headers["X-YesPlay-Cookie"])
+        self.assertNotIn("qr_music_u", response.get_data(as_text=True))
 
     def test_qr_success_default_probe_rolls_back_unconfirmed_cookie(self):
         self.cookie_path.write_text("MUSIC_U=existing_music_u; __csrf=existing_csrf", encoding="utf-8")

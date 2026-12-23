@@ -4,9 +4,16 @@
     :class="{
       'user-select-none': userSelectNone,
       'compact-navbar': isWindowsPlatform,
+      'library-route': isLibraryRoute,
+      'now-playing-active': showLyrics,
     }"
   >
     <Scrollbar v-show="!showLyrics" ref="scrollbar" />
+    <div
+      v-show="showNavbar && showWin32Titlebar"
+      class="window-drag-bar"
+      aria-hidden="true"
+    ></div>
     <Navbar v-show="showNavbar" ref="navbar" />
     <Win32Titlebar v-show="showNavbar && showWin32Titlebar" />
     <main
@@ -21,8 +28,9 @@
         :duration="pageTransitionDuration"
         mode="out-in"
         appear
+        @leave="handlePageLeave"
       >
-        <keep-alive>
+        <keep-alive :max="8">
           <router-view
             v-if="$route.meta.keepAlive"
             :key="$route.fullPath"
@@ -35,6 +43,7 @@
         :duration="pageTransitionDuration"
         mode="out-in"
         appear
+        @leave="handlePageLeave"
       >
         <router-view
           v-if="!$route.meta.keepAlive"
@@ -49,8 +58,9 @@
     <PassiveNotification />
     <ModalAddTrackToPlaylist v-if="isAccountLoggedIn" />
     <ModalNewPlaylist v-if="isAccountLoggedIn" />
-    <transition v-if="enablePlayer" name="slide-up">
-      <Lyrics v-show="showLyrics" />
+    <transition v-if="enablePlayer" name="slide-up" mode="out-in">
+      <LegacyLyrics v-if="showLyrics && settings.legacyNowPlaying" key="legacy" />
+      <AppleNowPlaying v-else-if="showLyrics" key="apple-now-playing" />
     </transition>
     <div v-if="isAboutPage" class="about-overlay">
       <router-view :key="$route.fullPath" />
@@ -67,14 +77,14 @@ import Win32Titlebar from './components/Win32Titlebar.vue';
 import Player from './components/Player.vue';
 import Toast from './components/Toast.vue';
 import PassiveNotification from './components/PassiveNotification.vue';
-import { ipcRenderer } from './electron/ipcRenderer';
+import { subscribeDesktopControls } from './electron/ipcRenderer';
+import { desktop } from './electron/desktopBridge';
 import {
   isAccountLoggedIn,
   isLooseLoggedIn,
   isLoggedIn,
   restorePersistedLoginState,
 } from '@/utils/auth';
-import Lyrics from './views/lyrics.vue';
 import { mapState } from 'vuex';
 
 export default {
@@ -85,7 +95,8 @@ export default {
     Toast,
     ModalAddTrackToPlaylist,
     ModalNewPlaylist,
-    Lyrics,
+    AppleNowPlaying: () => import(/* webpackChunkName: "aria-now-playing" */ './views/appleNowPlaying/NowPlaying.vue'),
+    LegacyLyrics: () => import(/* webpackChunkName: "aria-legacy-player" */ './views/lyrics.vue'),
     Scrollbar,
     PassiveNotification,
     Win32Titlebar,
@@ -94,25 +105,27 @@ export default {
     return {
       isElectron: process.env.IS_ELECTRON, // true || undefined
       userSelectNone: false,
+      mainScrollPositions: {},
+      restoreMainScrollTimer: null,
     };
+  },
+  watch: {
+    '$route.fullPath'(to, from) {
+      this.saveMainScrollPosition(from);
+      this.restoreMainScrollPosition(to);
+      if (this.showLyrics) this.$store.commit('toggleLyrics');
+    },
   },
   computed: {
     ...mapState(['showLyrics', 'settings', 'player', 'enableScrolling']),
     isWindowsPlatform() {
-      if (
-        typeof window === 'undefined' ||
-        typeof window.require !== 'function'
-      ) {
-        return false;
-      }
-      try {
-        return window.require('os').platform() === 'win32';
-      } catch {
-        return false;
-      }
+      return desktop?.platform === 'win32';
     },
     isAboutPage() {
       return this.$route.name === 'about';
+    },
+    isLibraryRoute() {
+      return this.$route.name === 'library';
     },
     pageMotionEnabled() {
       return this.settings?.pageMotionEnabled !== false;
@@ -195,7 +208,7 @@ export default {
     },
   },
   created() {
-    if (this.isElectron) ipcRenderer(this);
+    this._stopDesktopControls = subscribeDesktopControls(this);
     window.addEventListener('keydown', this.handleKeydown);
     document.addEventListener('copy', this.preventCopy, true);
     document.addEventListener('cut', this.preventCopy, true);
@@ -203,6 +216,7 @@ export default {
     this.restoreLoginAndFetchData();
   },
   beforeDestroy() {
+    this._stopDesktopControls?.();
     window.removeEventListener('keydown', this.handleKeydown);
     document.removeEventListener('copy', this.preventCopy, true);
     document.removeEventListener('cut', this.preventCopy, true);
@@ -211,6 +225,7 @@ export default {
       this.preventTextSelection,
       true
     );
+    window.clearTimeout(this.restoreMainScrollTimer);
   },
   methods: {
     preventCopy(event) {
@@ -280,7 +295,28 @@ export default {
         });
     },
     handleScroll() {
+      this.saveMainScrollPosition();
       this.$refs.scrollbar.handleScroll();
+    },
+    saveMainScrollPosition(routeKey = this.$route.fullPath) {
+      const main = this.$refs.main;
+      if (!routeKey || !main) return;
+      this.$set(this.mainScrollPositions, routeKey, main.scrollTop || 0);
+    },
+    restoreMainScrollPosition(routeKey = this.$route.fullPath) {
+      window.clearTimeout(this.restoreMainScrollTimer);
+      this.restoreMainScrollTimer = window.setTimeout(() => {
+        const main = this.$refs.main;
+        if (!main) return;
+        const top = Number(this.mainScrollPositions[routeKey] || 0);
+        main.scrollTo({ top, behavior: 'auto' });
+        this.$refs.scrollbar.handleScroll();
+      }, this.pageTransitionDuration + 90);
+    },
+    handlePageLeave(element, done) {
+      this.saveMainScrollPosition();
+      const extraDelay = this.pageLayeredMotionEnabled ? 180 : 60;
+      window.setTimeout(done, this.pageTransitionDuration + extraDelay);
     },
   },
 };
@@ -289,12 +325,43 @@ export default {
 <style lang="scss">
 #app {
   width: 100%;
-  transition: all 0.4s;
-  --navbar-top-offset: 32px;
+  color: var(--color-text);
+  transition: color var(--motion-dur-hover) ease;
+  --navbar-top-offset: 30px;
+}
+
+#app.now-playing-active nav {
+  z-index: 1002;
+}
+
+#app.now-playing-active .win32-titlebar .controls .button,
+#app.now-playing-active .linux-titlebar .controls .button {
+  color: rgba(243, 242, 247, 0.86);
+}
+
+#app.now-playing-active .win32-titlebar .controls .button:hover,
+#app.now-playing-active .linux-titlebar .controls .button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+#app.now-playing-active .win32-titlebar .controls .button.close:hover,
+#app.now-playing-active .linux-titlebar .controls .button.close:hover {
+  color: #ff6b7d;
+  background: rgba(233, 78, 98, 0.18);
 }
 
 #app.compact-navbar {
   --navbar-top-offset: 28px;
+}
+
+#app.library-route main.page-layer-motion {
+  z-index: 90;
+  pointer-events: none;
+}
+
+#app.library-route main.page-layer-motion > * {
+  pointer-events: auto;
 }
 
 #app.compact-navbar nav {
@@ -306,6 +373,22 @@ export default {
   top: 12px;
 }
 
+.window-drag-bar {
+  display: none;
+}
+
+#app.compact-navbar .window-drag-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: block;
+  height: 32px;
+  z-index: 230;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
 main {
   position: fixed;
   top: 0;
@@ -313,7 +396,7 @@ main {
   right: 0;
   left: 0;
   overflow: auto;
-  padding: calc(var(--navbar-top-offset) + 64px) 10vw 96px 10vw;
+  padding: calc(var(--navbar-top-offset) + 68px) clamp(28px, 6.5vw, 96px) 104px;
   box-sizing: border-box;
   scrollbar-width: none; // firefox
 }
@@ -329,7 +412,7 @@ main {
 
 @media (max-width: 1336px) {
   main {
-    padding: calc(var(--navbar-top-offset) + 64px) 5vw 96px 5vw;
+    padding: calc(var(--navbar-top-offset) + 68px) clamp(24px, 5vw, 56px) 104px;
   }
 }
 
@@ -337,13 +420,20 @@ main::-webkit-scrollbar {
   width: 0px;
 }
 
-.slide-up-enter-active,
+.slide-up-enter-active {
+  transition: transform var(--motion-dur-overlay, 420ms) var(--motion-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--motion-dur-overlay, 420ms) var(--motion-ease-enter, cubic-bezier(0.22, 1, 0.36, 1));
+  will-change: transform, opacity;
+}
 .slide-up-leave-active {
-  transition: transform 0.4s;
+  transition: transform var(--motion-dur-layout, 360ms) var(--motion-ease-switch, cubic-bezier(0.2, 0, 0, 1)),
+    opacity var(--motion-dur-layout, 360ms) var(--motion-ease-switch, cubic-bezier(0.2, 0, 0, 1));
+  will-change: transform, opacity;
 }
 .slide-up-enter,
 .slide-up-leave-to {
-  transform: translateY(100%);
+  transform: translate3d(0, 32px, 0) scale(0.985);
+  opacity: 0;
 }
 
 .page-motion-slide-enter-active,

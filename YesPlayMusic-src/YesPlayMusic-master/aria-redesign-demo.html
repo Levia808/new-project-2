@@ -1,0 +1,2234 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aria · Global UI Redesign Demo</title>
+  <style>
+    /* =========================================================
+       1. DESIGN SYSTEM TOKENS (Light & Dark, Typography, Spacing, Radii, Shadows, Motion)
+       ========================================================= */
+    :root {
+      color-scheme: light;
+      /* Palette — Light Theme */
+      --bg-canvas: #F7F7F8;
+      --bg-surface: #FFFFFF;
+      --bg-surface-elevated: #FFFFFF;
+      --bg-surface-subtle: #EFEFF2;
+      --bg-surface-hover: #E8E8EC;
+      --bg-chrome: rgba(247, 247, 248, 0.84);
+      --bg-chrome-strong: rgba(255, 255, 255, 0.92);
+      --bg-overlay: rgba(20, 20, 26, 0.28);
+
+      --text-primary: #252630;
+      --text-secondary: #858994;
+      --text-muted: #A3A7B2;
+      --text-inverse: #FFFFFF;
+
+      --accent: #E94E62;
+      --accent-hover: #D93E52;
+      --accent-active: #C43144;
+      --accent-soft: rgba(233, 78, 98, 0.11);
+      --accent-soft-strong: rgba(233, 78, 98, 0.18);
+      --accent-glow: rgba(233, 78, 98, 0.25);
+
+      --status-success: #24A16B;
+      --status-success-soft: rgba(36, 161, 107, 0.12);
+      --status-warning: #D9822B;
+      --status-warning-soft: rgba(217, 130, 43, 0.12);
+      --status-danger: #E04856;
+      --status-danger-soft: rgba(224, 72, 86, 0.12);
+
+      --border-hairline: rgba(37, 38, 48, 0.08);
+      --border-subtle: rgba(37, 38, 48, 0.12);
+      --border-focus: rgba(233, 78, 98, 0.45);
+
+      /* Typography */
+      --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+      /* Spacing Scale */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-10: 40px;
+      --space-12: 48px;
+
+      /* Radii */
+      --radius-xs: 6px;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --radius-pill: 999px;
+
+      /* Shadows (Restrained, desktop native) */
+      --shadow-xs: 0 1px 2px rgba(20, 20, 28, 0.04);
+      --shadow-sm: 0 4px 14px rgba(20, 20, 28, 0.06);
+      --shadow-md: 0 12px 32px rgba(20, 20, 28, 0.09);
+      --shadow-lg: 0 22px 54px rgba(20, 20, 28, 0.14);
+      --shadow-cover: 0 10px 26px rgba(20, 20, 28, 0.12);
+
+      /* Motion Tokens */
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.22, 0.9, 0.25, 1);
+      --dur-fast: 140ms;
+      --dur-base: 240ms;
+      --dur-slow: 380ms;
+
+      /* Layout Dimensions */
+      --topbar-height: 76px;
+      --player-height: 74px;
+      --content-max-width: 1320px;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      /* Deep Gray-Purple System */
+      --bg-canvas: #14131A;
+      --bg-surface: #1C1A24;
+      --bg-surface-elevated: #23212E;
+      --bg-surface-subtle: #282534;
+      --bg-surface-hover: #302D3E;
+      --bg-chrome: rgba(20, 19, 26, 0.84);
+      --bg-chrome-strong: rgba(31, 29, 40, 0.94);
+      --bg-overlay: rgba(8, 7, 12, 0.56);
+
+      --text-primary: #F3F2F7;
+      --text-secondary: #9A97A8;
+      --text-muted: #6C697A;
+      --text-inverse: #FFFFFF;
+
+      --accent: #E94E62;
+      --accent-hover: #F25F72;
+      --accent-active: #D43E52;
+      --accent-soft: rgba(233, 78, 98, 0.16);
+      --accent-soft-strong: rgba(233, 78, 98, 0.24);
+      --accent-glow: rgba(233, 78, 98, 0.32);
+
+      --border-hairline: rgba(243, 242, 247, 0.08);
+      --border-subtle: rgba(243, 242, 247, 0.13);
+      --border-focus: rgba(233, 78, 98, 0.52);
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.22);
+      --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.36);
+      --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.48);
+      --shadow-cover: 0 14px 32px rgba(0, 0, 0, 0.38);
+    }
+
+    /* =========================================================
+       2. BASE & RESET
+       ========================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      min-width: 820px;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      overflow: hidden;
+      transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+    }
+
+    button, input, select { font: inherit; color: inherit; }
+    button { border: 0; background: transparent; cursor: pointer; padding: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================
+       3. TOP CHROME & HORIZONTAL NAVIGATION
+       ========================================================= */
+    .app-shell {
+      position: relative;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--topbar-height);
+      z-index: 100;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 12px 32px 0;
+      background: linear-gradient(to bottom, var(--bg-canvas) 62%, transparent);
+      pointer-events: none;
+    }
+    .topbar > * { pointer-events: auto; }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      padding: 6px 10px 6px 6px;
+      border-radius: var(--radius-md);
+      transition: background var(--dur-fast) ease;
+    }
+    .brand:hover { background: var(--bg-surface-subtle); }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+
+    .history-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      display: inline-grid;
+      place-items: center;
+      color: var(--text-secondary);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+    }
+    .icon-btn:hover { background: var(--bg-surface-subtle); color: var(--text-primary); }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn.active { color: var(--accent); background: var(--accent-soft); }
+    .icon-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Horizontal Segmented Pill Nav */
+    .nav-pill {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(5, minmax(74px, 1fr));
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--bg-chrome-strong);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-sm);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+    }
+    .nav-item {
+      position: relative;
+      z-index: 2;
+      height: 34px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 560;
+      color: var(--text-secondary);
+      border-radius: 10px;
+      transition: color var(--dur-base) ease;
+      white-space: nowrap;
+    }
+    .nav-item:hover { color: var(--text-primary); }
+    .nav-item.active { color: var(--text-primary); font-weight: 640; }
+
+    .nav-slider {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc((100% - 8px) / 5);
+      border-radius: 10px;
+      background: var(--bg-surface-subtle);
+      box-shadow: var(--shadow-xs);
+      border: 1px solid var(--border-hairline);
+      transform: translateX(calc(var(--nav-index, 0) * 100%));
+      transition: transform 320ms var(--ease-spring), opacity 200ms ease;
+      z-index: 1;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .demo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    .demo-badge i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .avatar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 3px 10px 3px 4px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      font-weight: 600;
+      transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+    }
+    .avatar-btn:hover { background: var(--bg-surface-subtle); border-color: var(--border-subtle); }
+    .avatar-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), #FF7C8E);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Electron Win32/Linux Window Controls (Adaptive to Light & Dark) */
+    .window-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-left: 6px;
+      padding-left: 8px;
+      border-left: 1px solid var(--border-hairline);
+    }
+    .win-btn {
+      width: 30px;
+      height: 28px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+    .win-btn:hover { background: var(--bg-surface-subtle); color: var(--text-primary); }
+    .win-btn.close:hover { background: rgba(233, 78, 98, 0.14); color: var(--accent); }
+    .win-btn svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; }
+
+    /* =========================================================
+       4. MAIN SCROLL CONTAINER & PAGES
+       ========================================================= */
+    .main-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: calc(var(--topbar-height) + 18px) 48px calc(var(--player-height) + 42px);
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .main-scroll:hover { scrollbar-color: var(--border-subtle) transparent; }
+    .main-scroll::-webkit-scrollbar { width: 6px; }
+    .main-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 99px; }
+    .main-scroll:hover::-webkit-scrollbar-thumb { background: var(--border-subtle); }
+
+    .page-container {
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+      animation: pageEnter var(--dur-base) var(--ease-out);
+    }
+
+    @keyframes pageEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: var(--space-6);
+    }
+    .page-title {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 760;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    .page-subtitle {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .section { margin-bottom: var(--space-10); }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: var(--space-4);
+    }
+    .section-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .section-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: color var(--dur-fast) ease;
+    }
+    .section-link:hover { color: var(--accent); }
+
+    /* =========================================================
+       5. HOME PAGE (Editorial Featured + Cover Grid)
+       ========================================================= */
+    .for-you-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: var(--space-5);
+    }
+
+    .feature-card {
+      position: relative;
+      height: 196px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-sm);
+      padding: var(--space-5);
+      display: flex;
+      align-items: center;
+      gap: var(--space-5);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base) ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--border-subtle);
+    }
+
+    .feature-art {
+      width: 148px;
+      height: 148px;
+      border-radius: var(--radius-md);
+      flex-shrink: 0;
+      box-shadow: var(--shadow-cover);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feature-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 142px;
+    }
+    .feature-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .feature-title {
+      margin: 4px 0 0;
+      font-size: 22px;
+      font-weight: 740;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .feature-desc {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .feature-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 620;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background var(--dur-fast) ease, transform var(--dur-fast) ease;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary svg { width: 14px; height: 14px; fill: currentColor; }
+
+    .btn-secondary {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-subtle);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background var(--dur-fast) ease;
+    }
+    .btn-secondary:hover { background: var(--bg-surface-hover); }
+
+    /* Unified Cover Grid */
+    .cover-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 24px 20px;
+    }
+    .cover-grid.cols-6 {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .media-card {
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+    }
+    .media-cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-xs);
+      transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+    }
+    .media-card.is-artist .media-cover-wrap {
+      border-radius: 50%;
+    }
+    .media-card:hover .media-cover-wrap {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .media-play-fab {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      color: #1C1A24;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      transform: translateY(6px) scale(0.92);
+      transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+    .media-card:hover .media-play-fab {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .media-play-fab:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+    .media-play-fab svg { width: 15px; height: 15px; fill: currentColor; margin-left: 2px; }
+
+    .media-meta {
+      margin-top: 10px;
+      padding: 0 2px;
+    }
+    .media-card.is-artist .media-meta { text-align: center; }
+    .media-title {
+      font-size: 14px;
+      font-weight: 620;
+      color: var(--text-primary);
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .media-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Artwork SVG/Gradient Swatches (zero external dependencies) */
+    .art-1 { background: linear-gradient(135deg, #2B2D42 0%, #8D99AE 48%, #EDF2F4 100%); }
+    .art-2 { background: linear-gradient(135deg, #E94E62 0%, #F48C72 52%, #FFD6BA 100%); }
+    .art-3 { background: linear-gradient(135deg, #1E3A5F 0%, #3D6B99 55%, #89B0AE 100%); }
+    .art-4 { background: linear-gradient(135deg, #3A2E4D 0%, #6D597A 52%, #B56576 100%); }
+    .art-5 { background: linear-gradient(135deg, #264653 0%, #2A9D8F 60%, #E9C46A 100%); }
+    .art-6 { background: linear-gradient(135deg, #4A2545 0%, #824C71 50%, #D4A5A5 100%); }
+    .art-7 { background: linear-gradient(135deg, #1F2421 0%, #49A078 65%, #9CC5A1 100%); }
+    .art-8 { background: linear-gradient(135deg, #2F1B41 0%, #6C3483 55%, #EC7063 100%); }
+    .art-9 { background: linear-gradient(135deg, #2C3E50 0%, #4CA1AF 60%, #C4E0E5 100%); }
+    .art-10 { background: linear-gradient(135deg, #3D2B1F 0%, #A67B5B 58%, #ECB176 100%); }
+
+    .art-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 12px;
+    }
+    .art-inner::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 24% 22%, rgba(255,255,255,0.28), transparent 56%);
+    }
+    .art-label {
+      position: relative;
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.88);
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+    }
+
+    /* =========================================================
+       6. EXPLORE, LIBRARY, SEARCH, DOWNLOADS, SETTINGS
+       ========================================================= */
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: var(--space-6);
+    }
+    .pill-tab {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 13px;
+      font-weight: 560;
+      color: var(--text-secondary);
+      transition: all var(--dur-fast) ease;
+    }
+    .pill-tab:hover { color: var(--text-primary); background: var(--bg-surface-subtle); }
+    .pill-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: var(--space-5);
+      flex-wrap: wrap;
+    }
+
+    .search-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      min-width: 240px;
+      transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    }
+    .search-input-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .search-input-wrap svg { width: 15px; height: 15px; stroke: var(--text-secondary); fill: none; stroke-width: 2; }
+    .search-input-wrap input {
+      border: 0;
+      background: transparent;
+      outline: none;
+      width: 100%;
+      font-size: 13px;
+    }
+
+    /* Compact TrackList Table */
+    .track-list {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .track-row {
+      display: grid;
+      grid-template-columns: 42px 44px minmax(0, 1.4fr) minmax(0, 1fr) 48px 64px;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      border-radius: 0;
+      transition: background var(--dur-fast) ease;
+      cursor: pointer;
+    }
+    .track-row + .track-row {
+      border-top: 1px solid var(--border-hairline);
+    }
+    .track-row:hover { background: var(--bg-surface-subtle); }
+    .track-row.playing { background: var(--accent-soft); }
+    .track-row.playing .track-name { color: var(--accent); }
+
+    .track-index {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+    .track-thumb {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .track-main { min-width: 0; }
+    .track-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-artist {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-album {
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-time {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    /* Downloads */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: var(--space-6);
+    }
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .stat-card span { font-size: 13px; color: var(--text-secondary); font-weight: 550; }
+    .stat-card strong { font-size: 24px; font-weight: 740; font-variant-numeric: tabular-nums; }
+
+    .dl-list {
+      display: grid;
+      gap: 10px;
+    }
+    .dl-row {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1.5fr) 110px 140px 86px;
+      align-items: center;
+      gap: 14px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      justify-self: start;
+    }
+    .status-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .status-pill.downloading { background: var(--accent-soft); color: var(--accent); }
+    .status-pill.completed { background: var(--status-success-soft); color: var(--status-success); }
+    .status-pill.paused { background: var(--status-warning-soft); color: var(--status-warning); }
+    .status-pill.failed { background: var(--status-danger-soft); color: var(--status-danger); }
+
+    .dl-progress {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--bg-surface-subtle);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .dl-progress > span {
+      display: block;
+      height: 100%;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: width 260ms ease;
+    }
+
+    /* Settings Grouped Layout */
+    .settings-groups {
+      display: grid;
+      gap: 24px;
+      max-width: 820px;
+    }
+    .settings-group-title {
+      margin: 0 0 8px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .settings-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 15px 18px;
+    }
+    .settings-row + .settings-row {
+      border-top: 1px solid var(--border-hairline);
+    }
+    .settings-row strong { display: block; font-size: 14px; font-weight: 620; }
+    .settings-row small { display: block; font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+    .segmented-control {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+    .segmented-control button {
+      padding: 5px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all var(--dur-fast) ease;
+    }
+    .segmented-control button.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    /* Token Swatches Grid inside Settings/Tokens */
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      padding: 16px 18px;
+    }
+    .token-swatch {
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-hairline);
+      overflow: hidden;
+      background: var(--bg-surface-subtle);
+    }
+    .token-color { height: 34px; }
+    .token-label { padding: 7px 8px; font-size: 11px; font-family: var(--font-mono); color: var(--text-secondary); }
+
+    /* =========================================================
+       7. BOTTOM PERSISTENT PLAYER BAR
+       ========================================================= */
+    .player-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--player-height);
+      z-index: 120;
+      background: var(--bg-chrome-strong);
+      border-top: 1px solid var(--border-hairline);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .player-progress-track {
+      position: relative;
+      height: 3px;
+      width: 100%;
+      background: transparent;
+      cursor: pointer;
+    }
+    .player-progress-track::before {
+      content: "";
+      position: absolute;
+      inset: -4px 0;
+    }
+    .player-progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      position: relative;
+    }
+    .player-progress-track:hover .player-progress-fill::after {
+      content: "";
+      position: absolute;
+      right: -5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .player-inner {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 32px;
+    }
+
+    .player-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .player-cover {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+      transition: transform var(--dur-fast) ease;
+    }
+    .player-cover:hover { transform: scale(1.04); }
+    .player-meta { min-width: 0; }
+    .player-title {
+      font-size: 14px;
+      font-weight: 640;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .player-title:hover { color: var(--accent); }
+    .player-artist {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .player-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .play-fab {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      color: var(--bg-canvas);
+      display: grid;
+      place-items: center;
+      transition: transform var(--dur-fast) ease, background var(--dur-fast) ease;
+    }
+    .play-fab:hover { transform: scale(1.06); background: var(--accent); color: #fff; }
+    .play-fab:active { transform: scale(0.95); }
+    .play-fab svg { width: 16px; height: 16px; fill: currentColor; }
+
+    .player-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .quality-tag {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border-subtle);
+      font-size: 10px;
+      font-weight: 760;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+      transition: all var(--dur-fast) ease;
+    }
+    .quality-tag:hover { border-color: var(--accent); color: var(--accent); }
+
+    .volume-slider {
+      width: 82px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* =========================================================
+       8. FULL-SCREEN NOW PLAYING OVERLAY (Left Cover / Right Lyrics / Bottom Dock)
+       ========================================================= */
+    .now-playing-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: #14131B;
+      color: #F6F5FA;
+      display: grid;
+      grid-template-rows: 56px minmax(0, 1fr) auto;
+      padding: 20px 48px 28px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate3d(0, 28px, 0) scale(0.985);
+      transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .now-playing-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    /* Subtle Ambient Backdrop from Cover */
+    .np-ambient {
+      position: absolute;
+      inset: -18%;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.62;
+      filter: blur(72px) saturate(140%);
+      transition: background var(--dur-slow) ease;
+    }
+    .np-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: radial-gradient(circle at 26% 45%, rgba(16, 15, 22, 0.22), rgba(14, 13, 20, 0.72) 72%);
+      pointer-events: none;
+    }
+
+    .np-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .np-header-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .np-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      color: rgba(246, 245, 250, 0.76);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+    }
+    .np-btn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .np-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .np-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+    .np-stage {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.15fr);
+      gap: clamp(32px, 6vw, 96px);
+      width: min(100%, 1320px);
+      margin: 0 auto;
+      min-height: 0;
+      align-items: center;
+    }
+
+    .np-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      min-width: 0;
+    }
+    .np-cover {
+      width: min(100%, 380px, 44vh);
+      aspect-ratio: 1 / 1;
+      border-radius: 22px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.52);
+      transform: scale(0.95);
+      transition: transform 420ms var(--ease-spring), box-shadow 420ms ease;
+      overflow: hidden;
+    }
+    .now-playing-overlay.playing .np-cover {
+      transform: scale(1);
+      box-shadow: 0 34px 86px rgba(0, 0, 0, 0.58);
+    }
+
+    .np-track-info {
+      width: min(100%, 380px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .np-track-text { min-width: 0; }
+    .np-track-title {
+      font-size: clamp(22px, 2.2vw, 30px);
+      font-weight: 740;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .np-track-sub {
+      margin-top: 4px;
+      font-size: 14px;
+      color: rgba(246, 245, 250, 0.66);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Right: Lyrics Panel (No native scrollbar, masked fade, smooth auto-follow) */
+    .np-lyrics-wrap {
+      position: relative;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .np-lyrics {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20vh 16px 34vh 8px;
+      scrollbar-width: none;
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+    }
+    .np-lyrics::-webkit-scrollbar { display: none; }
+
+    .np-line {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: clamp(21px, 2.2vw, 32px);
+      font-weight: 660;
+      line-height: 1.28;
+      color: rgba(246, 245, 250, 0.30);
+      transition: color 240ms ease, transform 340ms var(--ease-out), opacity 240ms ease;
+    }
+    .np-line:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(246, 245, 250, 0.68);
+    }
+    .np-line.near {
+      color: rgba(246, 245, 250, 0.56);
+    }
+    .np-line.current {
+      color: #FFFFFF;
+      transform: translate3d(6px, 0, 0);
+      text-shadow: 0 0 24px rgba(255, 255, 255, 0.24);
+    }
+    .np-word {
+      display: inline;
+      color: rgba(246, 245, 250, 0.34);
+    }
+    .np-line.current .np-word {
+      color: transparent;
+      background-image: linear-gradient(
+        90deg,
+        #FFFFFF var(--fill, 0%),
+        rgba(246, 245, 250, 0.42) calc(var(--fill, 0%) + 6%)
+      );
+      background-clip: text;
+      -webkit-background-clip: text;
+      filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.22));
+    }
+    .np-line-trans {
+      display: block;
+      margin-top: 5px;
+      font-size: 0.48em;
+      font-weight: 460;
+      color: rgba(246, 245, 250, 0.56);
+    }
+    .np-line-roman {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.38em;
+      font-weight: 430;
+      color: rgba(246, 245, 250, 0.40);
+    }
+    .np-follow-pill {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+    .np-follow-pill.visible { opacity: 1; pointer-events: auto; }
+
+    /* Bottom Dock */
+    .np-dock {
+      width: min(100%, 1040px);
+      margin: 8px auto 0;
+      padding: 14px 22px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(22px);
+      display: grid;
+      gap: 10px;
+    }
+    .np-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(246, 245, 250, 0.66);
+    }
+    .np-progress-row input[type="range"] {
+      flex: 1;
+      accent-color: #FFFFFF;
+      cursor: pointer;
+    }
+    .np-controls-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+    }
+    .np-transport {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .np-play-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      color: #14131B;
+      display: grid;
+      place-items: center;
+      transition: transform var(--dur-fast) ease;
+    }
+    .np-play-btn:hover { transform: scale(1.06); }
+    .np-play-btn:active { transform: scale(0.95); }
+    .np-play-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    .np-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      color: rgba(246, 245, 250, 0.78);
+      display: grid;
+      place-items: center;
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+    .np-icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .np-icon-btn.active { color: var(--accent); }
+    .np-icon-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: calc(var(--player-height) + 18px);
+      left: 50%;
+      transform: translate(-50%, 10px);
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-chrome-strong);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-md);
+      font-size: 13px;
+      font-weight: 560;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 400;
+      transition: opacity 180ms ease, transform 180ms var(--ease-out);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Horizontal Navigation -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" role="button" tabindex="0" onclick="navigate('home')">
+          <span class="brand-mark">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 10v4M9 6v12M13 8v8M17 5v14M21 10v4"/></svg>
+          </span>
+          <span>Aria</span>
+        </div>
+        <div class="history-nav">
+          <button class="icon-btn" title="后退" onclick="goHistory(-1)">
+            <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button class="icon-btn" title="前进" onclick="goHistory(1)">
+            <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="nav-pill" aria-label="主导航">
+        <button class="nav-item active" data-route="home" onclick="navigate('home')">首页</button>
+        <button class="nav-item" data-route="explore" onclick="navigate('explore')">探索</button>
+        <button class="nav-item" data-route="search" onclick="navigate('search')">搜索</button>
+        <button class="nav-item" data-route="downloads" onclick="navigate('downloads')">下载</button>
+        <button class="nav-item" data-route="library" onclick="navigate('library')">音乐库</button>
+        <span class="nav-slider" id="nav-slider" aria-hidden="true"></span>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="demo-badge"><i></i>UI 设计预览 Demo</span>
+        <button class="icon-btn" id="theme-toggle" title="切换浅色 / 深色主题" onclick="toggleTheme()">
+          <svg id="theme-icon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+        <button class="avatar-btn" onclick="navigate('settings')" title="设置与账号">
+          <span class="avatar-circle">L</span>
+          <span>设置</span>
+        </button>
+        <div class="window-controls" aria-label="窗口控制">
+          <button class="win-btn" title="最小化" onclick="showToast('窗口最小化（Electron IPC）')">
+            <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+          </button>
+          <button class="win-btn" title="最大化" onclick="showToast('窗口最大化 / 还原')">
+            <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+          </button>
+          <button class="win-btn close" title="关闭" onclick="showToast('关闭窗口')">
+            <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Viewport -->
+    <main class="main-scroll" id="main-scroll">
+      <div class="page-container" id="page-root"></div>
+    </main>
+
+    <!-- Persistent Bottom Player -->
+    <footer class="player-bar">
+      <div class="player-progress-track" id="mini-progress-track" onclick="seekFromBar(event)">
+        <div class="player-progress-fill" id="mini-progress-fill"></div>
+      </div>
+      <div class="player-inner">
+        <div class="player-left">
+          <div class="player-cover art-2" id="mini-cover" title="打开全屏播放页" onclick="openNowPlaying()"></div>
+          <div class="player-meta">
+            <div class="player-title" id="mini-title" onclick="openNowPlaying()">夜航星 (Night Voyager)</div>
+            <div class="player-artist" id="mini-artist">不才 · 逐字同步歌词示例 (YRC)</div>
+          </div>
+          <button class="icon-btn active" id="mini-like" title="喜欢" onclick="toggleLike()">
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
+        </div>
+
+        <div class="player-center">
+          <button class="icon-btn" title="上一首" onclick="switchTrack(-1)">
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button class="play-fab" id="mini-play-btn" title="播放 / 暂停" onclick="togglePlay()">
+            <svg id="mini-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="icon-btn" title="下一首" onclick="switchTrack(1)">
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+        </div>
+
+        <div class="player-right">
+          <button class="quality-tag" id="quality-btn" onclick="cycleQuality()" title="点击切换示例音质">SQ · FLAC</button>
+          <button class="icon-btn" id="repeat-btn" title="循环模式" onclick="cycleRepeat()">
+            <svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>
+          </button>
+          <button class="icon-btn" id="shuffle-btn" title="随机播放" onclick="toggleShuffle()">
+            <svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
+          <input class="volume-slider" type="range" min="0" max="1" step="0.01" value="0.72" aria-label="音量" oninput="setVolume(this.value)" />
+          <button class="icon-btn" title="展开全屏播放器" onclick="openNowPlaying()">
+            <svg viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Full-Screen Now Playing -->
+    <section class="now-playing-overlay" id="now-playing" aria-label="正在播放">
+      <div class="np-ambient" id="np-ambient"></div>
+      <div class="np-scrim"></div>
+
+      <header class="np-header">
+        <div class="np-header-group">
+          <button class="np-btn" onclick="closeNowPlaying()">
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            收起
+          </button>
+          <button class="np-btn" onclick="switchTrack(1)">
+            切换 YRC 逐字 / LRC 逐行样本
+          </button>
+        </div>
+        <div class="np-header-group">
+          <button class="np-btn active" id="np-trans-btn" onclick="toggleLyricOption('trans')">译</button>
+          <button class="np-btn" id="np-roman-btn" onclick="toggleLyricOption('roman')">音</button>
+          <button class="np-btn" id="np-queue-btn" onclick="toggleNpQueue()">
+            <svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8M18 15l3 3-3 3"/></svg>
+            播放队列
+          </button>
+        </div>
+      </header>
+
+      <div class="np-stage">
+        <div class="np-left">
+          <div class="np-cover art-2" id="np-cover"></div>
+          <div class="np-track-info">
+            <div class="np-track-text">
+              <div class="np-track-title" id="np-title">夜航星 (Night Voyager)</div>
+              <div class="np-track-sub" id="np-sub">不才 · 群星 / 2026</div>
+            </div>
+            <button class="np-icon-btn active" onclick="toggleLike()" title="喜欢">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="np-lyrics-wrap">
+          <div class="np-lyrics" id="np-lyrics" onwheel="holdLyricFollow()" ontouchstart="holdLyricFollow()"></div>
+          <button class="np-follow-pill" id="np-follow-pill" onclick="resumeLyricFollow()">恢复自动跟随</button>
+        </div>
+      </div>
+
+      <div class="np-dock">
+        <div class="np-progress-row">
+          <span id="np-time-cur">0:00</span>
+          <input type="range" id="np-seek" min="0" max="1000" value="0" oninput="onNpSeekInput(this.value)" onchange="onNpSeekCommit(this.value)" />
+          <span id="np-time-dur">0:32</span>
+        </div>
+        <div class="np-controls-row">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:rgba(246,245,250,0.68);">
+            <span id="np-sync-mode-badge">YRC 逐字精确同步</span>
+          </div>
+          <div class="np-transport">
+            <button class="np-icon-btn" id="np-shuffle" onclick="toggleShuffle()" title="随机">
+              <svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            </button>
+            <button class="np-icon-btn" onclick="switchTrack(-1)" title="上一首">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button class="np-play-btn" onclick="togglePlay()" title="播放 / 暂停">
+              <svg id="np-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button class="np-icon-btn" onclick="switchTrack(1)" title="下一首">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+            <button class="np-icon-btn" id="np-repeat" onclick="cycleRepeat()" title="循环">
+              <svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>
+            </button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(246,245,250,0.7)" stroke-width="1.9"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/></svg>
+            <input class="volume-slider" type="range" min="0" max="1" step="0.01" value="0.72" oninput="setVolume(this.value)" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    /* =========================================================
+       DEMO STATE & SAMPLE DATA (UI Showcase Only)
+       ========================================================= */
+    const DEMO_TRACKS = [
+      {
+        id: 1,
+        title: '夜航星 (Night Voyager)',
+        artist: '不才',
+        album: '群星之间 · YRC 逐字样本',
+        artClass: 'art-2',
+        ambient: 'radial-gradient(circle at 28% 36%, #E94E62 0%, transparent 52%), radial-gradient(circle at 75% 65%, #3B2F63 0%, transparent 58%)',
+        durationMs: 24000,
+        mode: 'yrc',
+        lines: [
+          {
+            time: 0,
+            words: [
+              { t: '点', s: 0, d: 450 }, { t: '燃', s: 450, d: 450 }, { t: '星', s: 900, d: 550 },
+              { t: '火', s: 1450, d: 650 }, { t: '，', s: 2100, d: 200 },
+              { t: '越', s: 2300, d: 450 }, { t: '过', s: 2750, d: 450 },
+              { t: '沉', s: 3200, d: 550 }, { t: '默', s: 3750, d: 550 }, { t: '的', s: 4300, d: 350 },
+              { t: '深', s: 4650, d: 600 }, { t: '空', s: 5250, d: 750 }
+            ],
+            trans: 'Ignite the starlight, crossing the silent deep space',
+            roman: 'Diǎnrán xīnghuǒ, yuèguò chénmò de shēnkōng'
+          },
+          {
+            time: 6000,
+            words: [
+              { t: '当', s: 6000, d: 420 }, { t: '风', s: 6420, d: 480 }, { t: '声', s: 6900, d: 520 },
+              { t: '穿', s: 7420, d: 480 }, { t: '过', s: 7900, d: 480 },
+              { t: '银', s: 8380, d: 560 }, { t: '河', s: 8940, d: 600 },
+              { t: '尽', s: 9540, d: 620 }, { t: '头', s: 10160, d: 900 }
+            ],
+            trans: 'As the wind passes the edge of the Milky Way',
+            roman: 'Dāng fēngshēng chuānguò yínhé jìntóu'
+          },
+          {
+            time: 11800,
+            words: [
+              { t: '我', s: 11800, d: 400 }, { t: '们', s: 12200, d: 420 },
+              { t: '在', s: 12620, d: 380 }, { t: '微', s: 13000, d: 540 }, { t: '光', s: 13540, d: 560 },
+              { t: '里', s: 14100, d: 420 }, { t: '重', s: 14520, d: 620 }, { t: '逢', s: 15140, d: 980 }
+            ],
+            trans: 'We reunite inside the gentle shimmer',
+            roman: 'Wǒmen zài wēiguāng lǐ chóngféng'
+          },
+          {
+            time: 17000,
+            words: [
+              { t: '把', s: 17000, d: 420 }, { t: '未', s: 17420, d: 500 }, { t: '完', s: 17920, d: 520 },
+              { t: '成', s: 18440, d: 500 }, { t: '的', s: 18940, d: 380 },
+              { t: '梦', s: 19320, d: 680 }, { t: '寄', s: 20000, d: 520 },
+              { t: '给', s: 20520, d: 480 }, { t: '夜', s: 21000, d: 620 }, { t: '风', s: 21620, d: 900 }
+            ],
+            trans: 'Sending unfinished dreams to the night breeze',
+            roman: 'Bǎ wèiwánchéng de mèng jìgěi yèfēng'
+          }
+        ]
+      },
+      {
+        id: 2,
+        title: 'Window Rain (LRC 逐行降级样本)',
+        artist: 'Island Radio',
+        album: 'Gentle Timezone',
+        artClass: 'art-3',
+        ambient: 'radial-gradient(circle at 30% 35%, #3D6B99 0%, transparent 56%), radial-gradient(circle at 74% 68%, #89B0AE 0%, transparent 56%)',
+        durationMs: 20000,
+        mode: 'lrc',
+        lines: [
+          { time: 0, text: '玻璃窗上的细雨慢慢连成线', trans: 'Raindrops on the glass slowly connect into lines', roman: 'Bōli chuāng shàng de xìyǔ mànmàn liánchéng xiàn' },
+          { time: 4800, text: '无逐字时间戳时，自动降级为克制的逐行同步', trans: 'Degrades gracefully to line-level sync without faking word timing', roman: 'Line-level sync fallback' },
+          { time: 10200, text: '当前行清晰高亮，上下文柔和退隐', trans: 'Active line highlighted clearly while context fades softly', roman: 'Clear visual hierarchy' },
+          { time: 15400, text: '等待下一段旋律把夜色点亮', trans: 'Waiting for the next melody to light up the night', roman: 'Děngdài xià yī duàn xuánlǜ' }
+        ]
+      }
+    ];
+
+    const DEMO_PLAYLISTS = [
+      { id: 101, title: 'Late Night Focus', sub: 'Apple Music Editorial', art: 'art-1', label: 'FOCUS' },
+      { id: 102, title: 'City Pop Dusk', sub: '精选都市电台 · 42 首', art: 'art-2', label: 'DUSK' },
+      { id: 103, title: 'Nordic Ambient', sub: '纯音乐与极简钢琴', art: 'art-3', label: 'AMBIENT' },
+      { id: 104, title: 'Indie Essentials', sub: '独立流行每周更新', art: 'art-4', label: 'INDIE' },
+      { id: 105, title: 'Acoustic Morning', sub: '原声吉他与民谣', art: 'art-5', label: 'ACOUSTIC' },
+      { id: 106, title: 'Midnight Jazz Bar', sub: '小号、贝斯与雨声', art: 'art-6', label: 'JAZZ' },
+      { id: 107, title: 'Synthwave Drive', sub: '复古合成器浪潮', art: 'art-8', label: 'SYNTH' },
+      { id: 108, title: 'Chamber Strings', sub: '弦乐四重奏精选', art: 'art-9', label: 'CHAMBER' },
+      { id: 109, title: 'Warm Vinyl', sub: '模拟黑胶质感收录', art: 'art-10', label: 'VINYL' },
+      { id: 110, title: 'Forest Echoes', sub: '自然采样与氛围电子', art: 'art-7', label: 'FOREST' }
+    ];
+
+    const DEMO_ARTISTS = [
+      { name: '宇多田光', art: 'art-4' },
+      { name: '坂本龙一', art: 'art-1' },
+      { name: '陈绮贞', art: 'art-5' },
+      { name: 'Joji', art: 'art-8' },
+      { name: 'Nils Frahm', art: 'art-3' },
+      { name: '张悬', art: 'art-10' }
+    ];
+
+    const DEMO_DOWNLOADS = [
+      { title: '夜航星 (Night Voyager)', artist: '不才', quality: 'Hi-Res', bit: '24-bit / 96 kHz', status: 'downloading', label: '下载中', progress: 68, art: 'art-2' },
+      { title: 'Merry Christmas Mr. Lawrence', artist: '坂本龙一', quality: 'SQ · FLAC', bit: '16-bit / 44.1 kHz', status: 'completed', label: '已完成', progress: 100, art: 'art-1' },
+      { title: 'Window Rain', artist: 'Island Radio', quality: 'SQ · FLAC', bit: '16-bit / 44.1 kHz', status: 'paused', label: '已暂停', progress: 42, art: 'art-3' },
+      { title: 'First Love (2022 Mix)', artist: '宇多田光', quality: 'HQ · 320K', bit: '320 kbps', status: 'failed', label: '失败（可重试）', progress: 18, art: 'art-4' }
+    ];
+
+    const state = {
+      route: 'home',
+      history: ['home'],
+      historyIndex: 0,
+      theme: 'light',
+      playing: true,
+      trackIndex: 0,
+      positionMs: 1800,
+      lastTick: performance.now(),
+      liked: true,
+      shuffle: false,
+      repeatMode: 'off',
+      qualities: ['HQ · 320K', 'SQ · FLAC', 'Hi-Res', '超清母带'],
+      qualityIndex: 1,
+      libraryFilter: 'playlists',
+      exploreCat: '全部',
+      searchQuery: '',
+      dlFilter: 'all',
+      showTrans: true,
+      showRoman: false,
+      followHoldUntil: 0,
+      currentLineIndex: -1,
+      rafId: 0
+    };
+
+    const ROUTES = ['home', 'explore', 'search', 'downloads', 'library'];
+
+    /* =========================================================
+       NAVIGATION & THEME
+       ========================================================= */
+    function navigate(route, pushHistory = true) {
+      state.route = route;
+      if (pushHistory && state.history[state.historyIndex] !== route) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(route);
+        state.historyIndex = state.history.length - 1;
+      }
+      const navIdx = ROUTES.indexOf(route);
+      const slider = document.getElementById('nav-slider');
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.route === route);
+      });
+      if (navIdx >= 0) {
+        slider.style.opacity = '1';
+        slider.style.setProperty('--nav-index', navIdx);
+      } else {
+        slider.style.opacity = '0';
+      }
+      document.getElementById('main-scroll').scrollTop = 0;
+      renderPage();
+    }
+
+    function goHistory(delta) {
+      const next = state.historyIndex + delta;
+      if (next < 0 || next >= state.history.length) return;
+      state.historyIndex = next;
+      navigate(state.history[next], false);
+    }
+
+    function toggleTheme(forced) {
+      state.theme = forced || (state.theme === 'light' ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', state.theme);
+      const icon = document.getElementById('theme-icon');
+      icon.innerHTML = state.theme === 'light'
+        ? '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>'
+        : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+      if (state.route === 'settings') renderPage();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    /* =========================================================
+       PAGE RENDERERS
+       ========================================================= */
+    function renderCards(items, isArtist = false) {
+      return items.map((item, idx) => `
+        <article class="media-card ${isArtist ? 'is-artist' : ''}" onclick="${isArtist ? `showToast('查看艺人：${item.name}')` : `playDemoCard('${item.title}')`}">
+          <div class="media-cover-wrap ${item.art}">
+            <div class="art-inner">
+              ${isArtist ? '' : `<span class="art-label">${item.label || ''}</span>`}
+            </div>
+            <button class="media-play-fab" title="播放" onclick="event.stopPropagation(); playDemoCard('${item.title || item.name}')">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+          </div>
+          <div class="media-meta">
+            <div class="media-title">${item.title || item.name}</div>
+            ${isArtist ? '' : `<div class="media-sub">${item.sub}</div>`}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderPage() {
+      const root = document.getElementById('page-root');
+      root.style.animation = 'none';
+      void root.offsetWidth;
+      root.style.animation = '';
+
+      if (state.route === 'home') {
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">现在就听</h1>
+              <p class="page-subtitle">克制、高信息密度、以专辑封面与音乐内容为核心的桌面端视觉语言</p>
+            </div>
+            <button class="btn-secondary" onclick="openNowPlaying()">打开全屏播放页</button>
+          </div>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">为你精选</h2></div>
+            <div class="for-you-grid">
+              <div class="feature-card" onclick="playTrackAt(0)">
+                <div class="feature-art art-2"><div class="art-inner"><span class="art-label">DAILY</span></div></div>
+                <div class="feature-meta">
+                  <div>
+                    <div class="feature-eyebrow">每日推荐 · 30 首</div>
+                    <h3 class="feature-title">今日私人歌单</h3>
+                    <p class="feature-desc">根据你的收听品味每天 6:00 更新</p>
+                  </div>
+                  <div class="feature-actions">
+                    <button class="btn-primary" onclick="event.stopPropagation(); playTrackAt(0)">
+                      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放全部
+                    </button>
+                    <button class="btn-secondary" onclick="event.stopPropagation(); openNowPlaying()">歌词视图</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="feature-card" onclick="playTrackAt(1)">
+                <div class="feature-art art-3"><div class="art-inner"><span class="art-label">FM</span></div></div>
+                <div class="feature-meta">
+                  <div>
+                    <div class="feature-eyebrow">私人漫游 · PERSONAL FM</div>
+                    <h3 class="feature-title">Window Rain</h3>
+                    <p class="feature-desc">Island Radio · Gentle Timezone</p>
+                  </div>
+                  <div class="feature-actions">
+                    <button class="btn-primary" onclick="event.stopPropagation(); playTrackAt(1)">
+                      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>继续漫游
+                    </button>
+                    <button class="btn-secondary" onclick="event.stopPropagation(); showToast('已切到下一首 FM')">下一首</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">推荐歌单</h2>
+              <button class="section-link" onclick="navigate('explore')">查看全部 ›</button>
+            </div>
+            <div class="cover-grid">${renderCards(DEMO_PLAYLISTS.slice(0, 5))}</div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">推荐艺人</h2></div>
+            <div class="cover-grid cols-6">${renderCards(DEMO_ARTISTS, true)}</div>
+          </section>
+
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">新专辑发行</h2>
+              <button class="section-link" onclick="navigate('explore')">更多新碟 ›</button>
+            </div>
+            <div class="cover-grid">${renderCards(DEMO_PLAYLISTS.slice(5, 10))}</div>
+          </section>
+        `;
+      } else if (state.route === 'explore') {
+        const cats = ['全部', '推荐歌单', '精品歌单', '排行榜', '流行', '电子', '轻音乐', '爵士'];
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">探索</h1>
+              <p class="page-subtitle">统一的分类筛选与 1:1 封面网格体系</p>
+            </div>
+          </div>
+          <div class="filter-pills">
+            ${cats.map(c => `<button class="pill-tab ${state.exploreCat === c ? 'active' : ''}" onclick="state.exploreCat='${c}'; renderPage()">${c}</button>`).join('')}
+          </div>
+          <section class="section">
+            <div class="cover-grid">${renderCards(DEMO_PLAYLISTS)}</div>
+          </section>
+        `;
+      } else if (state.route === 'library') {
+        const tabs = [
+          { id: 'playlists', label: '歌单 (10)' },
+          { id: 'liked', label: '喜欢的歌曲 (248)' },
+          { id: 'albums', label: '收藏专辑 (36)' },
+          { id: 'artists', label: '关注艺人 (18)' }
+        ];
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">音乐库</h1>
+              <p class="page-subtitle">沿用顶部导航体系，保留分类标签、统一网格与紧凑曲目列表</p>
+            </div>
+            <button class="btn-primary" onclick="playTrackAt(0)">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放全部
+            </button>
+          </div>
+          <div class="toolbar-row">
+            <div class="filter-pills" style="margin:0">
+              ${tabs.map(t => `<button class="pill-tab ${state.libraryFilter === t.id ? 'active' : ''}" onclick="state.libraryFilter='${t.id}'; renderPage()">${t.label}</button>`).join('')}
+            </div>
+            <label class="search-input-wrap">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" placeholder="筛选音乐库内容..." oninput="showToast('筛选：' + this.value)" />
+            </label>
+          </div>
+          ${state.libraryFilter === 'liked' ? renderTrackRows() : `<div class="cover-grid">${renderCards(state.libraryFilter === 'artists' ? DEMO_ARTISTS : DEMO_PLAYLISTS, state.libraryFilter === 'artists')}</div>`}
+        `;
+      } else if (state.route === 'search') {
+        const tags = ['夜航星', '坂本龙一', 'City Pop', 'Hi-Res 无损', 'Acoustic'];
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">搜索</h1>
+              <p class="page-subtitle">突出搜索入口与清晰的结果分类层级</p>
+            </div>
+          </div>
+          <div style="margin-bottom:24px; max-width:520px;">
+            <label class="search-input-wrap" style="height:44px;border-radius:14px;">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" value="${state.searchQuery}" placeholder="搜索歌曲、艺人、专辑、歌单..." oninput="state.searchQuery=this.value" />
+            </label>
+            <div class="filter-pills" style="margin-top:12px;">
+              ${tags.map(t => `<button class="pill-tab" onclick="state.searchQuery='${t}'; renderPage()">${t}</button>`).join('')}
+            </div>
+          </div>
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">单曲</h2></div>
+            ${renderTrackRows()}
+          </section>
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">相关歌单与专辑</h2></div>
+            <div class="cover-grid">${renderCards(DEMO_PLAYLISTS.slice(0, 5))}</div>
+          </section>
+        `;
+      } else if (state.route === 'downloads') {
+        const filtered = state.dlFilter === 'all' ? DEMO_DOWNLOADS : DEMO_DOWNLOADS.filter(d => d.status === state.dlFilter);
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">下载管理</h1>
+              <p class="page-subtitle">清晰区分等待、下载中、暂停、成功与失败状态，完整保留 Python 任务生命周期</p>
+            </div>
+            <button class="btn-secondary" onclick="showToast('已打开本地下载目录')">打开目录</button>
+          </div>
+          <div class="stats-row">
+            <div class="stat-card"><span>进行中</span><strong style="color:var(--accent)">1</strong></div>
+            <div class="stat-card"><span>已完成</span><strong style="color:var(--status-success)">1</strong></div>
+            <div class="stat-card"><span>暂停 / 失败</span><strong style="color:var(--status-warning)">2</strong></div>
+          </div>
+          <div class="filter-pills">
+            ${[['all','全部'],['downloading','下载中'],['completed','已完成'],['paused','已暂停'],['failed','失败']].map(([id,label]) =>
+              `<button class="pill-tab ${state.dlFilter===id?'active':''}" onclick="state.dlFilter='${id}'; renderPage()">${label}</button>`
+            ).join('')}
+          </div>
+          <div class="dl-list">
+            ${filtered.map(d => `
+              <div class="dl-row">
+                <div class="track-thumb ${d.art}"></div>
+                <div class="track-main">
+                  <div class="track-name">${d.title}</div>
+                  <div class="track-artist">${d.artist} · ${d.quality}</div>
+                  ${d.status === 'downloading' || d.status === 'paused' ? `<div class="dl-progress"><span style="width:${d.progress}%"></span></div>` : ''}
+                </div>
+                <div style="font-size:12px;color:var(--text-secondary)">${d.bit}</div>
+                <span class="status-pill ${d.status}"><i></i>${d.label}</span>
+                <button class="btn-secondary" style="height:30px;padding:0 12px;font-size:12px;" onclick="showToast('执行操作：${d.title}')">
+                  ${d.status === 'downloading' ? '暂停' : d.status === 'paused' ? '恢复' : d.status === 'failed' ? '重试' : '定位文件'}
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (state.route === 'settings') {
+        root.innerHTML = `
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">设置 & 设计系统</h1>
+              <p class="page-subtitle">分组式桌面设置架构，实时预览 Light / Dark 主题与核心 Design Tokens</p>
+            </div>
+          </div>
+          <div class="settings-groups">
+            <div>
+              <h3 class="settings-group-title">外观与主题</h3>
+              <div class="settings-card">
+                <div class="settings-row">
+                  <div><strong>外观模式</strong><small>浅色 (#F7F7F8) 与深灰紫色系深色 (#14131A)</small></div>
+                  <div class="segmented-control">
+                    <button class="${state.theme==='light'?'active':''}" onclick="toggleTheme('light')">浅色</button>
+                    <button class="${state.theme==='dark'?'active':''}" onclick="toggleTheme('dark')">深色</button>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div><strong>强调色 Token</strong><small>统一品牌强调色 --accent: #E94E62</small></div>
+                  <span style="display:inline-flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:12px;">
+                    <span style="width:16px;height:16px;border-radius:5px;background:var(--accent);"></span>#E94E62
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="settings-group-title">Design System Tokens</h3>
+              <div class="settings-card">
+                <div class="token-grid">
+                  <div class="token-swatch"><div class="token-color" style="background:var(--bg-canvas)"></div><div class="token-label">--bg-canvas</div></div>
+                  <div class="token-swatch"><div class="token-color" style="background:var(--bg-surface)"></div><div class="token-label">--bg-surface</div></div>
+                  <div class="token-swatch"><div class="token-color" style="background:var(--text-primary)"></div><div class="token-label">--text-primary</div></div>
+                  <div class="token-swatch"><div class="token-color" style="background:var(--text-secondary)"></div><div class="token-label">--text-secondary</div></div>
+                  <div class="token-swatch"><div class="token-color" style="background:var(--accent)"></div><div class="token-label">--accent</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function renderTrackRows() {
+      const list = [
+        { idx: 1, title: '夜航星 (Night Voyager)', artist: '不才', album: '群星之间 (YRC 逐字样本)', time: '0:24', art: 'art-2', trackIdx: 0 },
+        { idx: 2, title: 'Window Rain', artist: 'Island Radio', album: 'Gentle Timezone (LRC 逐行样本)', time: '0:20', art: 'art-3', trackIdx: 1 },
+        { idx: 3, title: 'Merry Christmas Mr. Lawrence', artist: '坂本龙一', album: '1996', time: '4:48', art: 'art-1', trackIdx: 0 },
+        { idx: 4, title: 'First Love (2022 Mix)', artist: '宇多田光', album: 'First Love', time: '4:17', art: 'art-4', trackIdx: 1 }
+      ];
+      return `<div class="track-list">${list.map(t => `
+        <div class="track-row ${state.trackIndex === t.trackIdx && t.idx <= 2 ? 'playing' : ''}" onclick="playTrackAt(${t.trackIdx})">
+          <div class="track-index">${t.idx}</div>
+          <div class="track-thumb ${t.art}"></div>
+          <div class="track-main"><div class="track-name">${t.title}</div><div class="track-artist">${t.artist}</div></div>
+          <div class="track-album">${t.album}</div>
+          <button class="icon-btn" onclick="event.stopPropagation(); showToast('已收藏 ${t.title}')" title="喜欢">
+            <svg viewBox="0 0 24 24"><path d="M20.4 5.7a5.2 5.2 0 0 0-7.4 0L12 6.8l-1.1-1.1a5.2 5.2 0 0 0-7.4 7.4l1.1 1.1L12 21l7.4-6.8 1.1-1.1a5.2 5.2 0 0 0-.1-7.4Z"/></svg>
+          </button>
+          <div class="track-time">${t.time}</div>
+        </div>
+      `).join('')}</div>`;
+    }
+
+    /* =========================================================
+       PLAYER & LYRICS ENGINE (Time-Synced YRC & LRC Fallback)
+       ========================================================= */
+    function formatMs(ms) {
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    }
+
+    function currentTrack() {
+      return DEMO_TRACKS[state.trackIndex];
+    }
+
+    function playDemoCard(title) {
+      showToast(`开始播放：${title}`);
+      state.playing = true;
+      updatePlayerChrome();
+    }
+
+    function playTrackAt(idx) {
+      state.trackIndex = idx;
+      state.positionMs = 0;
+      state.playing = true;
+      state.currentLineIndex = -1;
+      state.lastTick = performance.now();
+      renderLyricsList();
+      updatePlayerChrome();
+      if (state.route === 'library' || state.route === 'search') renderPage();
+    }
+
+    function switchTrack(delta) {
+      const next = (state.trackIndex + delta + DEMO_TRACKS.length) % DEMO_TRACKS.length;
+      playTrackAt(next);
+    }
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      state.lastTick = performance.now();
+      updatePlayerChrome();
+    }
+
+    function toggleLike() {
+      state.liked = !state.liked;
+      document.getElementById('mini-like').classList.toggle('active', state.liked);
+    }
+
+    function cycleQuality() {
+      state.qualityIndex = (state.qualityIndex + 1) % state.qualities.length;
+      document.getElementById('quality-btn').textContent = state.qualities[state.qualityIndex];
+      showToast(`已切换音质：${state.qualities[state.qualityIndex]}`);
+    }
+
+    function cycleRepeat() {
+      const order = ['off', 'on', 'one'];
+      state.repeatMode = order[(order.indexOf(state.repeatMode) + 1) % order.length];
+      document.getElementById('repeat-btn').classList.toggle('active', state.repeatMode !== 'off');
+      document.getElementById('np-repeat').classList.toggle('active', state.repeatMode !== 'off');
+      showToast(`循环模式：${{ off: '顺序', on: '列表循环', one: '单曲循环' }[state.repeatMode]}`);
+    }
+
+    function toggleShuffle() {
+      state.shuffle = !state.shuffle;
+      document.getElementById('shuffle-btn').classList.toggle('active', state.shuffle);
+      document.getElementById('np-shuffle').classList.toggle('active', state.shuffle);
+    }
+
+    function setVolume(v) {
+      document.querySelectorAll('.volume-slider').forEach(el => { el.value = v; });
+    }
+
+    function seekFromBar(e) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      state.positionMs = ratio * currentTrack().durationMs;
+      syncLyricsClock(true);
+    }
+
+    function onNpSeekInput(val) {
+      state.seeking = true;
+      state.positionMs = (Number(val) / 1000) * currentTrack().durationMs;
+      document.getElementById('np-time-cur').textContent = formatMs(state.positionMs);
+    }
+    function onNpSeekCommit(val) {
+      state.seeking = false;
+      state.positionMs = (Number(val) / 1000) * currentTrack().durationMs;
+      syncLyricsClock(true);
+    }
+
+    function openNowPlaying() {
+      document.getElementById('now-playing').classList.add('open');
+      renderLyricsList();
+      syncLyricsClock(true);
+    }
+    function closeNowPlaying() {
+      document.getElementById('now-playing').classList.remove('open');
+    }
+
+    function toggleLyricOption(type) {
+      if (type === 'trans') {
+        state.showTrans = !state.showTrans;
+        document.getElementById('np-trans-btn').classList.toggle('active', state.showTrans);
+      } else {
+        state.showRoman = !state.showRoman;
+        document.getElementById('np-roman-btn').classList.toggle('active', state.showRoman);
+      }
+      renderLyricsList();
+      syncLyricsClock(true);
+    }
+
+    function toggleNpQueue() {
+      showToast('播放队列抽屉：保留现有 playbackAdapter.getQueue() 联动');
+    }
+
+    function holdLyricFollow() {
+      state.followHoldUntil = performance.now() + 3500;
+      document.getElementById('np-follow-pill').classList.add('visible');
+    }
+    function resumeLyricFollow() {
+      state.followHoldUntil = 0;
+      document.getElementById('np-follow-pill').classList.remove('visible');
+      scrollCurrentLyric(true);
+    }
+
+    function updatePlayerChrome() {
+      const t = currentTrack();
+      document.getElementById('mini-title').textContent = t.title;
+      document.getElementById('mini-artist').textContent = `${t.artist} · ${t.album}`;
+      document.getElementById('mini-cover').className = `player-cover ${t.artClass}`;
+      document.getElementById('np-cover').className = `np-cover ${t.artClass}`;
+      document.getElementById('np-title').textContent = t.title;
+      document.getElementById('np-sub').textContent = `${t.artist} · ${t.album}`;
+      document.getElementById('np-ambient').style.background = t.ambient;
+      document.getElementById('np-time-dur').textContent = formatMs(t.durationMs);
+      document.getElementById('np-sync-mode-badge').textContent = t.mode === 'yrc'
+        ? 'YRC 逐字精确同步（基于真实词级时间戳）'
+        : 'LRC 逐行同步（无逐字时间戳，不伪造逐字效果）';
+
+      const playSvg = state.playing
+        ? '<path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/>'
+        : '<path d="M8 5v14l11-7z"/>';
+      document.getElementById('mini-play-icon').innerHTML = playSvg;
+      document.getElementById('np-play-icon').innerHTML = playSvg;
+      document.getElementById('now-playing').classList.toggle('playing', state.playing);
+    }
+
+    function renderLyricsList() {
+      const t = currentTrack();
+      const box = document.getElementById('np-lyrics');
+      box.innerHTML = t.lines.map((line, i) => `
+        <button type="button" class="np-line" data-idx="${i}" onclick="seekToLine(${line.time})">
+          <span class="np-line-main">
+            ${t.mode === 'yrc'
+              ? line.words.map((w, wi) => `<span class="np-word" data-w="${wi}">${w.t}</span>`).join('')
+              : line.text}
+          </span>
+          ${state.showTrans && line.trans ? `<span class="np-line-trans">${line.trans}</span>` : ''}
+          ${state.showRoman && line.roman ? `<span class="np-line-roman">${line.roman}</span>` : ''}
+        </button>
+      `).join('');
+      state.currentLineIndex = -1;
+    }
+
+    function seekToLine(timeMs) {
+      state.positionMs = timeMs;
+      state.followHoldUntil = 0;
+      document.getElementById('np-follow-pill').classList.remove('visible');
+      syncLyricsClock(true);
+    }
+
+    function scrollCurrentLyric(force = false) {
+      if (!force && performance.now() < state.followHoldUntil) return;
+      const box = document.getElementById('np-lyrics');
+      const active = box.querySelector(`.np-line[data-idx="${state.currentLineIndex}"]`);
+      if (active) {
+        box.scrollTo({ top: active.offsetTop - box.clientHeight * 0.34, behavior: force ? 'auto' : 'smooth' });
+      }
+    }
+
+    function syncLyricsClock(forceScroll = false) {
+      const t = currentTrack();
+      const pos = state.positionMs;
+      const ratio = Math.min(1, pos / t.durationMs);
+      document.getElementById('mini-progress-fill').style.width = `${(ratio * 100).toFixed(2)}%`;
+      if (!state.seeking) {
+        document.getElementById('np-seek').value = Math.round(ratio * 1000);
+        document.getElementById('np-time-cur').textContent = formatMs(pos);
+      }
+
+      let lineIdx = -1;
+      for (let i = 0; i < t.lines.length; i++) {
+        if (t.lines[i].time <= pos) lineIdx = i;
+        else break;
+      }
+
+      const box = document.getElementById('np-lyrics');
+      if (lineIdx !== state.currentLineIndex) {
+        state.currentLineIndex = lineIdx;
+        box.querySelectorAll('.np-line').forEach((el, idx) => {
+          el.classList.toggle('current', idx === lineIdx);
+          el.classList.toggle('near', Math.abs(idx - lineIdx) === 1);
+        });
+        scrollCurrentLyric(forceScroll);
+      }
+
+      if (t.mode === 'yrc' && lineIdx >= 0) {
+        const words = t.lines[lineIdx].words;
+        const wordEls = box.querySelectorAll(`.np-line[data-idx="${lineIdx}"] .np-word`);
+        wordEls.forEach((el, i) => {
+          const w = words[i];
+          const fill = Math.min(1, Math.max(0, (pos - w.s) / Math.max(1, w.d)));
+          el.style.setProperty('--fill', `${(fill * 100).toFixed(1)}%`);
+        });
+      }
+    }
+
+    function loop(now) {
+      const dt = now - state.lastTick;
+      state.lastTick = now;
+      if (state.playing && !state.seeking) {
+        state.positionMs += dt;
+        if (state.positionMs >= currentTrack().durationMs) {
+          state.positionMs = 0;
+          state.currentLineIndex = -1;
+        }
+      }
+      if (performance.now() >= state.followHoldUntil) {
+        document.getElementById('np-follow-pill').classList.remove('visible');
+      }
+      syncLyricsClock(false);
+      state.rafId = requestAnimationFrame(loop);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeNowPlaying();
+    });
+
+    /* Init */
+    navigate('home', false);
+    updatePlayerChrome();
+    renderLyricsList();
+    state.rafId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

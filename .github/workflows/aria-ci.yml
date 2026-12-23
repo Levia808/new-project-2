@@ -1,0 +1,30 @@
+name: Aria source checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: YesPlayMusic-src/YesPlayMusic-master
+    env:
+      NODE_OPTIONS: --openssl-legacy-provider
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.11.1
+          cache: npm
+          cache-dependency-path: YesPlayMusic-src/YesPlayMusic-master/package-lock.json
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: node --test tests/v90_20261205_phase2_behavior_check.js tests/desktop-ipc.test.js
+      - run: node tests/v8_20260628_home_explore_library_data_check.js
+      - run: npx --no-install vue-cli-service electron:build --skipElectronBuild --dest dist_ci_bundle
+      # The old Vue CLI plugin can return zero after a failed main build.
+      - run: node -e "const fs = require('fs'); for (const f of ['index.html', 'background.js', 'preload.js']) if (!fs.statSync('dist_ci_bundle/bundled/' + f).size) process.exit(1)"

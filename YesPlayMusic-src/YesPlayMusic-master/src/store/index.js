@@ -58,7 +58,7 @@ player = new Proxy(player, {
   set(target, prop, val) {
     // console.log({ prop, val });
     target[prop] = val;
-    if (prop === '_howler') return true;
+    if (['_howler', '_progress', '_qualityAvailabilityToken'].includes(prop)) return true;
     target.saveSelfToLocalStorage();
     target.sendSelfToIpcMain();
     return true;

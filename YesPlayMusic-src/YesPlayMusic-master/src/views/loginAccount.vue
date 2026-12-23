@@ -115,13 +115,18 @@
 import md5 from 'crypto-js/md5';
 import NProgress from 'nprogress';
 import { mapMutations } from 'vuex';
-import { setCookies, setNeteaseUrlLoginState } from '@/utils/auth';
+import {
+  getCookie,
+  setCookies,
+  setNeteaseUrlLoginState,
+} from '@/utils/auth';
 import nativeAlert from '@/utils/nativeAlert';
 import { loginWithPhone, loginWithEmail } from '@/api/auth';
 import {
   createQrLogin,
   checkQrLogin,
   getNeteaseUrlLoginStatus,
+  getServiceBaseUrl,
 } from '@/api/neteaseUrl';
 
 export default {
@@ -292,16 +297,7 @@ export default {
     buildQrImageUrl(path) {
       if (!path) return '';
       if (/^https?:\/\//i.test(path) || path.startsWith('data:')) return path;
-      try {
-        const settings = JSON.parse(localStorage.getItem('settings') || '{}');
-        const serviceBase =
-          settings.neteaseUrlServiceBaseUrl ||
-          localStorage.getItem('neteaseUrlServiceBaseUrl') ||
-          'http://127.0.0.1:51230';
-        return `${serviceBase.replace(/\/+$/, '')}${path}`;
-      } catch {
-        return `http://127.0.0.1:51230${path}`;
-      }
+      return `${getServiceBaseUrl()}${path}`;
     },
     checkQrCodeLogin() {
       // 清除二维码检测
@@ -315,7 +311,7 @@ export default {
           },
           {
             probeAccount: false,
-            verifyParse: true,
+            verifyParse: false,
           }
         )
           .then(result => {
@@ -388,6 +384,10 @@ export default {
       setNeteaseUrlLoginState(profile);
       if (profile.userId) {
         this.updateData({ key: 'user', value: profile });
+        this.updateData({ key: 'loginMode', value: 'account' });
+        return true;
+      }
+      if (getCookie('MUSIC_U') !== undefined) {
         this.updateData({ key: 'loginMode', value: 'account' });
         return true;
       }

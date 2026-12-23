@@ -25,10 +25,7 @@ const UNPLAYABLE_CONDITION = {
   PLAY_PREV_TRACK: 'playPrevTrack',
 };
 
-const electron =
-  process.env.IS_ELECTRON === true ? window.require('electron') : null;
-const ipcRenderer =
-  process.env.IS_ELECTRON === true ? electron.ipcRenderer : null;
+import { desktop } from '@/electron/desktopBridge';
 const delay = ms =>
   new Promise(resolve => {
     setTimeout(() => {
@@ -97,14 +94,14 @@ function setTitle(track) {
     ? `${track.name} · ${track.ar[0].name} - Aria`
     : 'Aria';
   if (isCreateTray) {
-    ipcRenderer?.send('updateTrayTooltip', document.title);
+    desktop?.updateTrayTooltip(document.title);
   }
   store.commit('updateTitle', document.title);
 }
 
 function setTrayLikeState(isLiked) {
   if (isCreateTray) {
-    ipcRenderer?.send('updateTrayLikeState', isLiked);
+    desktop?.updateTrayLikeState(isLiked);
   }
 }
 
@@ -136,13 +133,9 @@ export default class {
       id: 0,
     }; // 私人FM下一首歌曲信息（为了快速加载下一首）
 
-    /**
-     * The blob records for cleanup.
-     *
-     * @private
-     * @type {string[]}
-     */
-    this.createdBlobRecords = [];
+    Object.defineProperty(this, '_load', {
+      value: { generation: 0, blobUrl: null, lastProgressSave: 0 },
+    });
 
     // howler (https://github.com/goldfire/howler.js)
     this._howler = null;
@@ -225,6 +218,9 @@ export default class {
   get playing() {
     return this._playing;
   }
+  get playbackGeneration() {
+    return this._load.generation;
+  }
   get currentTrack() {
     return this._currentTrack;
   }
@@ -252,12 +248,7 @@ export default class {
     return this._progress;
   }
   set progress(value) {
-    if (this._howler) {
-      this._howler.seek(value);
-      if (isCreateMpris) {
-        ipcRenderer?.send('seeked', this._howler.seek());
-      }
-    }
+    this.seek(value);
   }
   get isCurrentTrackLiked() {
     return store.state.liked.songs.includes(this.currentTrack.id);
@@ -269,8 +260,8 @@ export default class {
 
     if (this._enabled) {
       // 恢复当前播放歌曲
-      this._replaceCurrentTrack(this.currentTrackID, false).then(() => {
-        this._howler?.seek(localStorage.getItem('playerCurrentTrackTime') ?? 0);
+      this._replaceCurrentTrack(this.currentTrackID, false).then(replaced => {
+        if (replaced) this._howler?.seek(Number(localStorage.getItem('playerCurrentTrackTime')) || 0);
       }); // update audio source and init howler
       this._initMediaSession();
     }
@@ -293,21 +284,41 @@ export default class {
   _setPlaying(isPlaying) {
     this._playing = isPlaying;
     if (isCreateTray) {
-      ipcRenderer?.send('updateTrayPlayState', this._playing);
+      desktop?.updateTrayPlayState(this._playing);
     }
   }
   _setIntervals() {
-    // 同步播放进度
-    // TODO: 如果 _progress 在别的地方被改变了，
-    // 这个定时器会覆盖之前改变的值，是bug
-    setInterval(() => {
-      if (this._howler === null) return;
-      this._progress = this._howler.seek();
-      localStorage.setItem('playerCurrentTrackTime', this._progress);
-      if (isCreateMpris) {
-        ipcRenderer?.send('playerCurrentTrackTime', this._progress);
+    // The player lives for the lifetime of this renderer; paused ticks do not sync state.
+    const update = () => {
+      if (this._howler?.playing()) this._syncProgress();
+    };
+    let timer;
+    const schedule = () => {
+      clearInterval(timer);
+      timer = setInterval(update, document.hidden ? 4000 : 1000);
+      update();
+    };
+    document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('pagehide', () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', schedule);
+      this._syncProgress(true);
+    }, { once: true });
+    schedule();
+  }
+  _syncProgress(forceSave = false) {
+    const position = this._howler?.seek();
+    if (!Number.isFinite(position)) return;
+    this._progress = position;
+    if (isCreateMpris) desktop?.updatePosition(position);
+    const now = Date.now();
+    if (forceSave || now - this._load.lastProgressSave >= 5000) {
+      const value = String(position);
+      if (localStorage.getItem('playerCurrentTrackTime') !== value) {
+        localStorage.setItem('playerCurrentTrackTime', value);
       }
-    }, 1000);
+      this._load.lastProgressSave = now;
+    }
   }
   _getNextTrack() {
     const next = this._reversed ? this.current - 1 : this.current + 1;
@@ -381,17 +392,27 @@ export default class {
     }
   }
   _playAudioSource(source, autoplay = true) {
+    const nextBlobUrl = typeof source === 'string' ? null :
+      URL.createObjectURL(source instanceof Blob ? source : new Blob([source]));
     Howler.unload();
-    this._howler = new Howl({
-      src: [source],
+    if (this._load.blobUrl) URL.revokeObjectURL(this._load.blobUrl);
+    this._load.blobUrl = nextBlobUrl;
+    this._progress = 0;
+    this._setPlaying(false);
+    const audio = new Howl({
+      src: [nextBlobUrl || source],
       html5: true,
       preload: true,
       format: ['mp3', 'flac'],
       onend: () => {
-        this._nextTrackCallback();
+        if (this._howler !== audio) return;
+        if (this._load.pending) this._setPlaying(false);
+        else this._nextTrackCallback();
       },
     });
-    this._howler.on('loaderror', (_, errCode) => {
+    this._howler = audio;
+    audio.on('loaderror', (_, errCode) => {
+      if (this._howler !== audio || this._load.pending) return;
       // https://developer.mozilla.org/en-US/docs/Web/API/MediaError/code
       // code 3: MEDIA_ERR_DECODE
       if (errCode === 3) {
@@ -423,28 +444,9 @@ export default class {
     }
     this.setOutputDevice();
   }
-  _getAudioSourceBlobURL(data) {
-    // Create a new object URL.
-    const source = URL.createObjectURL(new Blob([data]));
-
-    // Clean up the previous object URLs since we've created a new one.
-    // Revoke object URLs can release the memory taken by a Blob,
-    // which occupied a large proportion of memory.
-    for (const url in this.createdBlobRecords) {
-      URL.revokeObjectURL(url);
-    }
-
-    // Then, we replace the createBlobRecords with new one with
-    // our newly created object URL.
-    this.createdBlobRecords = [source];
-
-    return source;
-  }
-  _getAudioSourceFromCache(id) {
-    return getTrackSource(id).then(t => {
-      if (!t) return null;
-      return this._getAudioSourceBlobURL(t.source);
-    });
+  async _getAudioSourceFromCache(id) {
+    const track = await getTrackSource(id);
+    return track?.source ?? null;
   }
   _getAudioSourceFromNetease(track) {
     return getMP3(track.id)
@@ -471,7 +473,7 @@ export default class {
 
     if (
       process.env.IS_ELECTRON !== true ||
-      store.state.settings.enableUnblockNeteaseMusic === false
+      !desktop || store.state.settings.enableUnblockNeteaseMusic === false
     ) {
       return null;
     }
@@ -496,9 +498,8 @@ export default class {
       }
     };
 
-    const retrieveSongInfo = await ipcRenderer.invoke(
-      'unblock-music',
-      store.state.settings.unmSource,
+    const retrieveSongInfo = await desktop.resolveAlternateAudio(
+      store.state.settings.unmSource || null,
       track,
       {
         enableFlac: store.state.settings.unmEnableFlac || null,
@@ -507,7 +508,6 @@ export default class {
         config: {
           'joox:cookie': store.state.settings.unmJooxCookie || null,
           'qq:cookie': store.state.settings.unmQQCookie || null,
-          'ytdl:exe': store.state.settings.unmYtDlExe || null,
         },
       }
     );
@@ -531,8 +531,7 @@ export default class {
       return retrieveSongInfo.url;
     }
 
-    const buffer = base642Buffer(retrieveSongInfo.url);
-    return this._getAudioSourceBlobURL(buffer);
+    return base642Buffer(retrieveSongInfo.url);
   }
   _getAudioSource(track) {
     return this._getAudioSourceFromCache(String(track.id))
@@ -645,17 +644,29 @@ export default class {
     if (autoplay && this._currentTrack.name) {
       this._scrobble(this.currentTrack, this._howler?.seek());
     }
+    const generation = ++this._load.generation;
+    this._load.pending = true;
+    this._qualityAvailabilityToken = null;
     return getTrackDetail(id).then(data => {
-      const track = data.songs[0];
-      this._currentTrack = track;
-      this._updateMediaSessionMetaData(track);
-      this._updateCurrentTrackQualityAvailability(track);
+      if (this._load.generation !== generation) return false;
+      const track = data?.songs?.[0];
+      if (!track) throw new Error('Track details missing');
       return this._replaceCurrentTrackAudio(
         track,
         autoplay,
         true,
-        ifUnplayableThen
+        ifUnplayableThen,
+        generation,
+        true
       );
+    }).catch(error => {
+      if (this._load.generation === generation) {
+        store.dispatch('showToast', '无法加载当前歌曲');
+        console.warn('Track load failed:', error.name);
+      }
+      return false;
+    }).finally(() => {
+      if (this._load.generation === generation) this._load.pending = false;
     });
   }
   /**
@@ -665,13 +676,22 @@ export default class {
     track,
     autoplay,
     isCacheNextTrack,
-    ifUnplayableThen = UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK
+    ifUnplayableThen = UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK,
+    generation = this._load.generation,
+    selectingTrack = false
   ) {
     return this._getAudioSource(track).then(source => {
+      if (this._load.generation !== generation) return false;
       if (source) {
         let replaced = false;
-        if (track.id === this.currentTrackID) {
+        if (selectingTrack || track.id === this.currentTrackID) {
+          // Keep the outgoing audio, clock and metadata together until a new source exists.
+          if (selectingTrack) this._currentTrack = track;
           this._playAudioSource(source, autoplay);
+          if (selectingTrack) {
+            this._updateMediaSessionMetaData(track);
+            this._updateCurrentTrackQualityAvailability(track);
+          }
           replaced = true;
         }
         if (isCacheNextTrack) {
@@ -702,18 +722,19 @@ export default class {
     let nextTrackID = this._isPersonalFM
       ? this._personalFMNextTrack?.id ?? 0
       : this._getNextTrack()[0];
-    if (!nextTrackID) return;
+    if (!nextTrackID || !store.state.settings.automaticallyCacheSongs) return;
     if (this._personalFMTrack.id == nextTrackID) return;
+    const generation = this._load.generation;
     getTrackDetail(nextTrackID).then(data => {
-      let track = data.songs[0];
-      this._getAudioSource(track);
-    });
+      const track = data?.songs?.[0];
+      if (track && this._load.generation === generation) return this._getAudioSourceFromNetease(track);
+    }).catch(error => console.debug('Track prefetch unavailable:', error.name));
   }
   _loadSelfFromLocalStorage() {
     const player = JSON.parse(localStorage.getItem('player'));
     if (!player) return;
     for (const [key, value] of Object.entries(player)) {
-      this[key] = value;
+      if (key !== 'createdBlobRecords' && key !== '_load') this[key] = value;
     }
   }
   _initMediaSession() {
@@ -768,8 +789,8 @@ export default class {
           sizes: '512x512',
         },
       ],
-      length: this.currentTrackDuration,
-      trackId: this.current,
+      length: track.dt / 1000,
+      trackId: track.id,
       url: '/trackid/' + track.id,
     };
 
@@ -781,23 +802,23 @@ export default class {
   // OSDLyrics 会检测 Mpris 状态并寻找对应歌词文件，所以要在更新 Mpris 状态之前保证歌词下载完成
   async _updateMprisState(track, metadata) {
     if (!store.state.settings.enableOsdlyricsSupport) {
-      return ipcRenderer?.send('metadata', metadata);
+      return desktop?.publishMetadata(metadata);
     }
 
-    let lyricContent = await getLyric(track.id);
-
-    if (!lyricContent.lrc || !lyricContent.lrc.lyric) {
-      return ipcRenderer?.send('metadata', metadata);
+    const generation = this._load.generation;
+    try {
+      const lyricContent = await getLyric(track.id);
+      if (this._load.generation !== generation) return;
+      if (lyricContent?.lrc?.lyric) {
+        await desktop.saveOsdLyrics({
+          track,
+          lyrics: lyricContent.lrc.lyric,
+        });
+      }
+    } catch (error) {
+      console.debug('OSDLyrics export unavailable:', error.name);
     }
-
-    ipcRenderer.send('sendLyrics', {
-      track,
-      lyrics: lyricContent.lrc.lyric,
-    });
-
-    ipcRenderer.on('saveLyricFinished', () => {
-      ipcRenderer?.send('metadata', metadata);
-    });
+    if (this._load.generation === generation) desktop?.publishMetadata(metadata);
   }
   _updateMediaSessionPositionState() {
     if ('mediaSession' in navigator === false) {
@@ -850,7 +871,7 @@ export default class {
     }
     let copyTrack = { ...track };
     copyTrack.dt -= seekTime * 1000;
-    ipcRenderer?.send('playDiscordPresence', copyTrack);
+    desktop?.playDiscordPresence(copyTrack);
   }
   _pauseDiscordPresence(track) {
     if (
@@ -859,7 +880,7 @@ export default class {
     ) {
       return null;
     }
-    ipcRenderer?.send('pauseDiscordPresence', track);
+    desktop?.pauseDiscordPresence(track);
   }
   _playNextTrack(isPersonal) {
     if (isPersonal) {
@@ -956,22 +977,25 @@ export default class {
   }
 
   pause() {
-    this._howler?.fade(this.volume, 0, PLAY_PAUSE_FADE_DURATION);
-
-    this._howler?.once('fade', () => {
-      this._howler?.pause();
+    const audio = this._howler;
+    if (!audio) return;
+    audio.fade(this.volume, 0, PLAY_PAUSE_FADE_DURATION);
+    audio.once('fade', () => {
+      if (this._howler !== audio) return;
+      audio.pause();
       this._setPlaying(false);
+      this._syncProgress(true);
       setTitle(null);
       this._pauseDiscordPresence(this._currentTrack);
     });
   }
   play() {
-    if (this._howler?.playing()) return;
-
-    this._howler?.play();
-
-    this._howler?.once('play', () => {
-      this._howler?.fade(0, this.volume, PLAY_PAUSE_FADE_DURATION);
+    const audio = this._howler;
+    if (!audio || audio.playing()) return;
+    audio.play();
+    audio.once('play', () => {
+      if (this._howler !== audio) return;
+      audio.fade(0, this.volume, PLAY_PAUSE_FADE_DURATION);
 
       // 播放时确保开启player.
       // 避免因"忘记设置"导致在播放时播放器不显示的Bug
@@ -1000,11 +1024,10 @@ export default class {
     }
   }
   seek(time = null, sendMpris = true) {
-    if (isCreateMpris && sendMpris && time) {
-      ipcRenderer?.send('seeked', time);
-    }
-    if (time !== null) {
-      this._howler?.seek(time);
+    if (time !== null && Number.isFinite(time) && this._howler) {
+      this._howler.seek(time);
+      this._syncProgress(true);
+      if (isCreateMpris && sendMpris) desktop?.publishSeek(time);
       if (this._playing)
         this._playDiscordPresence(this._currentTrack, this.seek(null, false));
     }
@@ -1067,6 +1090,11 @@ export default class {
       this.replacePlaylist(trackIDs, id, 'artist', trackID);
     });
   }
+  playAtIndex(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.list.length || this.isPersonalFM) return false;
+    this.current = index;
+    return this._replaceCurrentTrack(this.list[index]);
+  }
   playTrackOnListByID(id, listName = 'default') {
     if (listName === 'default') {
       this._current = this._list.findIndex(t => t === id);
@@ -1110,7 +1138,7 @@ export default class {
   sendSelfToIpcMain() {
     if (process.env.IS_ELECTRON !== true) return false;
     let liked = store.state.liked.songs.includes(this.currentTrack.id);
-    ipcRenderer?.send('player', {
+    desktop?.publishPlayback({
       playing: this.playing,
       likedCurrentTrack: liked,
     });
@@ -1126,13 +1154,13 @@ export default class {
       this.repeatMode = 'on';
     }
     if (isCreateMpris) {
-      ipcRenderer?.send('switchRepeatMode', this.repeatMode);
+      desktop?.publishRepeat(this.repeatMode);
     }
   }
   switchShuffle() {
     this.shuffle = !this.shuffle;
     if (isCreateMpris) {
-      ipcRenderer?.send('switchShuffle', this.shuffle);
+      desktop?.publishShuffle(this.shuffle);
     }
   }
   switchReversed() {

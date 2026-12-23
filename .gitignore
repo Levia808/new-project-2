@@ -73,3 +73,10 @@ logs/
 # Root-level visual verification artifacts
 *.png
 v*_*.html
+
+# Local/generated artifacts not intended for source repositories
+.codex/
+release/
+**/dist_verify/
+**/npm-cache-local/
+**/target/

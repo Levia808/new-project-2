@@ -13,12 +13,24 @@ function wait(ms) {
 }
 
 export function setCookies(string) {
-  const cookies = string.split(';;');
-  cookies.map(cookie => {
-    document.cookie = cookie;
-    const cookieKeyValue = cookie.split(';')[0].split('=');
-    localStorage.setItem(`cookie-${cookieKeyValue[0]}`, cookieKeyValue[1]);
+  // 兼容两种分隔：网易云原生接口返回 "k=v; k=v; k=v"（单分号），
+  // Netease URL 后端返回的 yesplay_cookie 也使用单分号格式。
+  // 统一按单分号拆分每一段 key=value 分别写入，避免只写入第一段。
+  const parts = String(string || '')
+    .split(';;')
+    .flatMap(segment => segment.split(';'));
+  const written = [];
+  parts.forEach(part => {
+    const eq = part.indexOf('=');
+    if (eq < 1) return;
+    const key = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (!key || !value) return;
+    document.cookie = `${key}=${value}; path=/; max-age=31536000`;
+    localStorage.setItem(`cookie-${key}`, value);
+    written.push(key);
   });
+  return written;
 }
 
 export function getCookie(key) {

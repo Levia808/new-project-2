@@ -308,6 +308,7 @@ import ContextMenu from '@/components/ContextMenu.vue';
 import { formatTrackTime } from '@/utils/common';
 import { getLyric, getCloudLyric } from '@/api/track';
 import { lyricParser, copyLyric, parseLyric } from '@/utils/lyrics';
+import { createPlaybackAdapter } from '@/utils/playbackAdapter';
 import ButtonIcon from '@/components/ButtonIcon.vue';
 import * as Vibrant from 'node-vibrant/dist/vibrant.worker.min.js';
 import Color from 'color';
@@ -325,6 +326,9 @@ export default {
   data() {
     return {
       lyricsInterval: null,
+      timer: null,
+      lyricRequest: 0,
+      loadedTrack: null,
       lyric: [],
       tlyric: [],
       romalyric: [],
@@ -448,50 +452,79 @@ export default {
   },
   watch: {
     currentTrack() {
-      this.getLyric();
-      this.getCoverColor();
+      this.syncActivity();
     },
     showLyrics(show) {
-      if (show) {
-        this.setLyricsInterval();
-        this.$store.commit('enableScrolling', false);
-      } else {
-        clearInterval(this.lyricsInterval);
-        this.$store.commit('enableScrolling', true);
-      }
+      this.$store.commit('enableScrolling', !show);
+      this.syncActivity();
+    },
+    'settings.showLyricsTime'() {
+      this.syncActivity();
+    },
+    'settings.lyricsBackground'() {
+      if (this.showLyrics && !document.hidden) this.getCoverColor();
     },
   },
   created() {
-    this.getLyric();
-    this.getCoverColor();
-    this.initDate();
-    document.addEventListener('keydown', e => {
-      if (e.key === 'F11') {
-        e.preventDefault();
-        this.fullscreen();
-      }
-    });
-    document.addEventListener('fullscreenchange', () => {
-      this.isFullscreen = !!document.fullscreenElement;
-    });
+    this.playback = createPlaybackAdapter(this.$store);
+    document.addEventListener('keydown', this.handleFullscreenKey);
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+    document.addEventListener('visibilitychange', this.syncActivity);
+    this.syncActivity();
   },
-  beforeDestroy: function () {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
-  },
-  destroyed() {
-    clearInterval(this.lyricsInterval);
+  beforeDestroy() {
+    document.removeEventListener('keydown', this.handleFullscreenKey);
+    document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+    document.removeEventListener('visibilitychange', this.syncActivity);
+    this.stopTimers();
+    this.lyricRequest++;
   },
   methods: {
     ...mapMutations(['toggleLyrics', 'updateModal']),
     ...mapActions(['likeATrack']),
-    initDate() {
-      var _this = this;
+    handleFullscreenKey(event) {
+      if (event.key !== 'F11' || !this.showLyrics) return;
+      event.preventDefault();
+      this.fullscreen();
+    },
+    handleFullscreenChange() {
+      this.isFullscreen = !!document.fullscreenElement;
+    },
+    stopTimers() {
       clearInterval(this.timer);
-      this.timer = setInterval(function () {
-        _this.date = _this.formatTime(new Date());
-      }, 1000);
+      clearInterval(this.lyricsInterval);
+      this.timer = null;
+      this.lyricsInterval = null;
+    },
+    syncActivity() {
+      if (!this.showLyrics || document.hidden) {
+        this.stopTimers();
+        return;
+      }
+      if (this.loadedTrack !== this.currentTrack) {
+        this.loadedTrack = this.currentTrack;
+        this.lyric = [];
+        this.tlyric = [];
+        this.romalyric = [];
+        this.highlightLyricIndex = -1;
+        this.background = '';
+        const request = ++this.lyricRequest;
+        this.getLyric(request)?.catch(error => {
+          if (this.lyricRequest !== request) return;
+          this.loadedTrack = null;
+          console.warn('Lyrics could not be loaded:', error.name);
+        });
+        this.getCoverColor();
+      }
+      if (!this.lyricsInterval) this.setLyricsInterval();
+      if (this.settings.showLyricsTime && !this.timer) {
+        const syncClock = () => { this.date = this.formatTime(new Date()); };
+        syncClock();
+        this.timer = setInterval(syncClock, 1000);
+      } else if (!this.settings.showLyricsTime && this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
     },
     formatTime(value) {
       let hour = value.getHours().toString();
@@ -530,20 +563,18 @@ export default {
       });
     },
     playPrevTrack() {
-      this.player.playPrevTrack();
+      this.playback.previous();
     },
     playOrPause() {
-      this.player.playOrPause();
+      this.playback.togglePlayback();
     },
     playNextTrack() {
-      if (this.player.isPersonalFM) {
-        this.player.playNextFMTrack();
-      } else {
-        this.player.playNextTrack();
-      }
+      this.playback.next();
     },
-    getLyric() {
-      if (!this.currentTrack.id) return;
+    getLyric(request) {
+      const track = this.currentTrack;
+      if (!track?.id) return;
+      const isCurrent = () => this.lyricRequest === request && this.currentTrack === track;
       if (
         this.currentTrack.pc !== null &&
         this.currentTrack.cd === null &&
@@ -554,6 +585,7 @@ export default {
           this.currentTrack.id,
           this.$store.state.data.user?.userId
         ).then(data => {
+          if (!isCurrent()) return false;
           this.tlyric = [];
           this.romalyric = [];
           this.lyric = data?.lrc?.length > 0 ? parseLyric(data.lrc) : [];
@@ -561,7 +593,8 @@ export default {
           return true;
         });
       }
-      return getLyric(this.currentTrack.id).then(data => {
+      return getLyric(track.id).then(data => {
+        if (!isCurrent()) return false;
         if (!data?.lrc?.lyric) {
           this.lyric = [];
           this.tlyric = [];
@@ -577,7 +610,7 @@ export default {
             lyric.map(l => l.content).includes('纯音乐，请欣赏');
           if (includeAM) {
             let reg = /^作(词|曲)\s*(:|：)\s*/;
-            let author = this.currentTrack?.ar[0]?.name;
+            const author = track.ar?.[0]?.name;
             lyric = lyric.filter(l => {
               let regExpArr = l.content.match(reg);
               return (
@@ -644,7 +677,7 @@ export default {
     },
     setLyricsInterval() {
       this.lyricsInterval = setInterval(() => {
-        const progress = this.player.seek(null, false) ?? 0;
+        const progress = this.playback.getPosition() / 1000;
         let oldHighlightLyricIndex = this.highlightLyricIndex;
         this.highlightLyricIndex = this.lyric.findIndex((l, index) => {
           const nextLyric = this.lyric[index + 1];
@@ -672,16 +705,20 @@ export default {
       this.player.switchShuffle();
     },
     getCoverColor() {
-      if (this.settings.lyricsBackground !== true) return;
-      const cover = this.currentTrack.al?.picUrl + '?param=256y256';
-      Vibrant.from(cover, { colorCount: 1 })
+      const track = this.currentTrack;
+      const cover = track.al?.picUrl;
+      const request = this.lyricRequest;
+      if (this.settings.lyricsBackground !== true || !cover) return;
+      Vibrant.from(cover + '?param=256y256', { colorCount: 1 })
         .getPalette()
         .then(palette => {
+          if (this.lyricRequest !== request || this.currentTrack !== track ||
+              !this.settings.lyricsBackground || !palette.DarkMuted) return;
           const originColor = Color.rgb(palette.DarkMuted._rgb);
           const color = originColor.darken(0.1).rgb().string();
           const color2 = originColor.lighten(0.28).rotate(-30).rgb().string();
           this.background = `linear-gradient(to top left, ${color}, ${color2})`;
-        });
+        }).catch(error => console.debug('Artwork palette unavailable:', error.name));
     },
     hasList() {
       return hasListSource();

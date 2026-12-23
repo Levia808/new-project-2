@@ -1412,7 +1412,7 @@ def parse_cookie_string(cookie_string: str) -> Dict[str, str]:
     cookies: Dict[str, str] = {}
     if not cookie_string:
         return cookies
-    cookie_string = str(cookie_string).replace("\r\n", "\n").strip()
+    cookie_string = str(cookie_string).replace("\r\n", "\n").lstrip("\ufeff").strip()
     if not cookie_string:
         return cookies
 

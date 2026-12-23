@@ -171,10 +171,7 @@ nav {
   grid-template-columns: 120px minmax(0, 1fr) 120px;
   align-items: center;
   height: 56px;
-  padding: {
-    right: 10vw;
-    left: 10vw;
-  }
+  padding: 0 clamp(28px, 6.5vw, 96px);
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -186,7 +183,7 @@ nav {
 
 @media (max-width: 1336px) {
   nav {
-    padding: 0 max(5vw, 90px);
+    padding: 0 max(5vw, 96px);
   }
 }
 
@@ -205,8 +202,8 @@ nav.has-custom-titlebar {
   align-items: center;
   justify-content: flex-start;
   .svg-icon {
-    height: 24px;
-    width: 24px;
+    height: 20px;
+    width: 20px;
   }
   button {
     -webkit-app-region: no-drag;
@@ -219,10 +216,10 @@ nav.has-custom-titlebar {
 }
 
 .navigation-links {
-  --gap: 6px;
-  --radius: 16px;
-  --speed: 0.55s;
-  --ease: cubic-bezier(0.22, 0.9, 0.25, 1);
+  --gap: 4px;
+  --radius: 14px;
+  --speed: 320ms;
+  --ease: var(--motion-ease-switch, cubic-bezier(0.2, 0, 0, 1));
 
   grid-column: 2;
   justify-self: center;
@@ -230,16 +227,15 @@ nav.has-custom-titlebar {
   display: inline-grid;
   grid-template-columns: repeat(var(--nav-count), minmax(0, 1fr));
   justify-content: center;
-  width: min(520px, calc(100vw - 420px));
+  width: min(500px, calc(100vw - 420px));
   min-width: 360px;
   padding: var(--gap);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--color-border-hairline);
   border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 10px 26px rgba(0, 0, 0, 0.16);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: var(--color-navbar-bg);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
   overflow: hidden;
   user-select: none;
   a {
@@ -249,19 +245,20 @@ nav.has-custom-titlebar {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 40px;
-    padding: 0 28px;
+    min-height: 36px;
+    padding: 0 18px;
     font-size: 13px;
-    font-weight: 500;
-    letter-spacing: 0.5px;
+    font-weight: 560;
+    letter-spacing: 0.01em;
     text-decoration: none;
-    color: rgba(255, 255, 255, 0.34);
+    color: var(--color-secondary);
     border-radius: calc(var(--radius) - 4px);
-    transition: color 0.35s ease, transform 0.2s ease;
+    transition: color var(--motion-dur-icon, 160ms) ease,
+      transform var(--motion-dur-hover, 130ms) ease;
     -webkit-user-drag: none;
     white-space: nowrap;
     &:hover {
-      color: rgba(255, 255, 255, 0.78);
+      color: var(--color-text);
       text-decoration: none;
     }
     &:active {
@@ -269,7 +266,8 @@ nav.has-custom-titlebar {
     }
   }
   a.active {
-    color: #fff;
+    color: var(--color-text);
+    font-weight: 650;
   }
 }
 
@@ -287,15 +285,24 @@ nav.has-custom-titlebar {
   justify-content: flex-end;
   .avatar {
     user-select: none;
-    height: 30px;
+    height: 32px;
+    width: 32px;
+    object-fit: cover;
     margin-left: 12px;
-    vertical-align: -7px;
     border-radius: 50%;
+    border: 1px solid var(--color-border-hairline);
+    box-shadow: var(--shadow-xs);
     cursor: pointer;
     -webkit-app-region: no-drag;
     -webkit-user-drag: none;
+    transition: transform var(--motion-dur-hover, 130ms) ease,
+      filter var(--motion-dur-hover, 130ms) ease;
     &:hover {
-      filter: brightness(80%);
+      filter: brightness(0.94);
+      transform: scale(1.04);
+    }
+    &:active {
+      transform: scale(0.96);
     }
   }
   .search-button {
@@ -328,7 +335,7 @@ nav.has-custom-titlebar {
 .linux-titlebar .controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   -webkit-app-region: no-drag;
 }
 
@@ -340,11 +347,13 @@ nav.has-custom-titlebar {
   justify-content: center;
   align-items: center;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-xs, 6px);
   background: transparent;
   box-shadow: none;
-  color: rgba(255, 255, 255, 0.86);
-  transition: transform 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+  color: var(--color-secondary);
+  transition: transform var(--motion-dur-hover, 130ms) ease,
+    color var(--motion-dur-hover, 130ms) ease,
+    background var(--motion-dur-hover, 130ms) ease;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
@@ -362,27 +371,25 @@ nav.has-custom-titlebar {
 
 .win32-titlebar .controls .button:hover,
 .linux-titlebar .controls .button:hover {
-  transform: translateY(-2px);
-  background: transparent;
+  background: var(--color-secondary-bg-for-transparent);
   box-shadow: none;
-  color: rgba(255, 255, 255, 0.98);
+  color: var(--color-text);
 }
 
 .win32-titlebar .controls .button:active,
 .linux-titlebar .controls .button:active {
-  transform: translateY(0);
-  background: transparent;
+  transform: scale(0.95);
 }
 
 .win32-titlebar .controls .button.close:hover,
 .linux-titlebar .controls .button.close:hover {
-  background: transparent;
-  color: rgba(255, 92, 92, 0.98);
+  background: rgba(233, 78, 98, 0.14);
+  color: var(--color-primary, #E94E62);
 }
 
 .win32-titlebar .controls .button.close:active,
 .linux-titlebar .controls .button.close:active {
-  background: transparent;
+  background: rgba(233, 78, 98, 0.22);
 }
 
 .win32-titlebar .controls .button.minimize svg,
@@ -402,12 +409,14 @@ nav.has-custom-titlebar {
   left: var(--gap);
   width: calc((100% - 2 * var(--gap)) / var(--nav-count));
   border-radius: calc(var(--radius) - 4px);
-  background: #222;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-xs);
   z-index: 1;
   opacity: var(--slider-opacity);
   transform: translateX(calc(var(--active-index) * 100%));
-  transition: transform var(--speed) var(--ease), background 0.3s ease,
-    opacity 0.3s ease;
+  transition: transform var(--speed) var(--ease), background 240ms ease,
+    opacity 200ms ease;
 }
 
 .navigation-links .liquid-slider::after {
@@ -415,7 +424,6 @@ nav.has-custom-titlebar {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
 </style>

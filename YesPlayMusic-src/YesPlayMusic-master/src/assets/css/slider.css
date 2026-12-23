@@ -6,7 +6,7 @@
 
 /* process style */
 .vue-slider-process {
-  background-color: #335eea;
+  background-color: var(--color-primary, #E94E62);
   border-radius: 15px;
 }
 
@@ -60,7 +60,7 @@
 }
 
 .volume-control:hover .vue-slider-process {
-  background-color: #335eea;
+  background-color: var(--color-primary, #E94E62);
 }
 
 /* nyancat */

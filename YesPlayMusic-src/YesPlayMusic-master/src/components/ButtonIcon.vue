@@ -16,8 +16,9 @@ button {
   padding: 8px;
   background: transparent;
   margin: 4px;
-  border-radius: 25%;
-  transition: 0.2s;
+  border-radius: var(--radius-sm, 8px);
+  transition: background var(--motion-dur-hover, 130ms) ease,
+    transform var(--motion-dur-hover, 130ms) ease;
   .svg-icon {
     color: var(--color-text);
     height: 16px;
@@ -30,7 +31,7 @@ button {
     background: var(--color-secondary-bg-for-transparent);
   }
   &:active {
-    transform: scale(0.92);
+    transform: scale(0.93);
   }
 }
 </style>

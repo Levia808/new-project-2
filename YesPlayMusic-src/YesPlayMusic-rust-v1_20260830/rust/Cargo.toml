@@ -1,0 +1,3 @@
+[workspace]
+members = ["perf-core"]
+resolver = "2"

@@ -44,6 +44,9 @@ export default {
 <style lang="scss" scoped>
 h1 {
   color: var(--color-text);
-  font-size: 56px;
+  font-size: 36px;
+  font-weight: 740;
+  letter-spacing: -0.025em;
+  margin-bottom: 24px;
 }
 </style>

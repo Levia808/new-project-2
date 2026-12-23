@@ -201,18 +201,15 @@ export default {
 
 <style lang="scss" scoped>
 .index-row {
-  margin-top: 54px;
+  margin-top: 44px;
 }
 .index-row.first-row {
-  margin-top: 32px;
+  margin-top: 20px;
 }
 .playlists {
   display: flex;
   flex-wrap: wrap;
-  margin: {
-    right: -12px;
-    left: -12px;
-  }
+  margin: 0 -12px;
   .index-playlist {
     margin: 12px 12px 24px 12px;
   }
@@ -222,15 +219,21 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-bottom: 20px;
-  font-size: 28px;
-  font-weight: 700;
+  margin-bottom: 18px;
+  font-size: 22px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
   color: var(--color-text);
 
   a {
     font-size: 13px;
     font-weight: 600;
-    opacity: 0.68;
+    color: var(--color-secondary);
+    transition: color var(--motion-dur-hover, 130ms) ease;
+    &:hover {
+      color: var(--color-primary);
+      text-decoration: none;
+    }
   }
 }
 
@@ -243,7 +246,7 @@ footer {
 .for-you-row {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 24px;
-  margin-bottom: 78px;
+  gap: 20px;
+  margin-bottom: 56px;
 }
 </style>

@@ -272,72 +272,80 @@ export default {
 <style lang="scss" scoped>
 h1 {
   color: var(--color-text);
-  font-size: 56px;
+  font-size: 36px;
+  font-weight: 740;
+  letter-spacing: -0.025em;
+  margin-bottom: 18px;
 }
 .buttons {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
 }
 .button {
   user-select: none;
   cursor: pointer;
-  padding: 8px 16px;
-  margin: 10px 16px 6px 0;
+  padding: 7px 15px;
   display: flex;
   justify-content: center;
   align-items: center;
   font-weight: 600;
-  font-size: 18px;
-  border-radius: 10px;
-  background-color: var(--color-secondary-bg);
+  font-size: 14px;
+  border-radius: var(--radius-pill, 999px);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
   color: var(--color-secondary);
-  transition: 0.2s;
+  transition: background var(--motion-dur-hover, 130ms) ease,
+    color var(--motion-dur-hover, 130ms) ease,
+    border-color var(--motion-dur-hover, 130ms) ease;
 
   &:hover {
-    background-color: var(--color-primary-bg);
-    color: var(--color-primary);
+    background-color: var(--color-surface-subtle);
+    color: var(--color-text);
   }
 }
 .button.active {
-  background-color: var(--color-primary-bg);
-  color: var(--color-primary);
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
 }
 .panel {
-  margin-top: 10px;
-  background: var(--color-secondary-bg);
-  border-radius: 10px;
-  padding: 8px;
+  margin-top: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg, 16px);
+  padding: 20px;
   color: var(--color-text);
 
   .big-cat {
     display: flex;
-    margin-bottom: 32px;
+    margin-bottom: 22px;
+    &:last-child {
+      margin-bottom: 0;
+    }
   }
 
   .name {
-    font-size: 24px;
+    font-size: 16px;
     font-weight: 700;
-    opacity: 0.68;
-    margin-left: 24px;
-    min-width: 54px;
-    height: 26px;
-    margin-top: 8px;
+    color: var(--color-secondary);
+    margin-left: 8px;
+    min-width: 64px;
+    margin-top: 6px;
   }
   .cats {
-    margin-left: 24px;
+    margin-left: 16px;
     display: flex;
     flex-wrap: wrap;
+    gap: 6px;
   }
   .cat {
     user-select: none;
-    margin: 4px 0px 0 0;
     display: flex;
-    // justify-content: center;
     align-items: center;
-    font-weight: 500;
-    font-size: 16px;
-    transition: 0.2s;
-    min-width: 98px;
+    font-weight: 550;
+    font-size: 14px;
 
     span {
       display: flex;
@@ -345,18 +353,20 @@ h1 {
       align-items: center;
       cursor: pointer;
       padding: 6px 12px;
-      height: 26px;
-      border-radius: 10px;
-      opacity: 0.88;
+      border-radius: var(--radius-pill, 999px);
+      color: var(--color-text);
+      transition: background var(--motion-dur-hover, 130ms) ease,
+        color var(--motion-dur-hover, 130ms) ease;
       &:hover {
-        opacity: 1;
         background-color: var(--color-primary-bg);
         color: var(--color-primary);
       }
     }
   }
-  .cat.active {
+  .cat.active span {
+    background-color: var(--color-primary-bg);
     color: var(--color-primary);
+    font-weight: 640;
   }
 }
 
@@ -366,8 +376,8 @@ h1 {
 
 .button.more {
   .svg-icon {
-    height: 24px;
-    width: 24px;
+    height: 18px;
+    width: 18px;
   }
 }
 </style>

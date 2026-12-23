@@ -82,89 +82,39 @@ export default {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
-    line-height: 1.6;
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    line-height: 1;
+    border: 1px solid var(--color-border-hairline);
+    border-radius: var(--radius-md, 12px);
     cursor: pointer;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 640;
     position: relative;
-    background-color: transparent;
-    color: var(--color-text);
-    transition: all 0.48s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-
-  label::after {
-    content: '';
-    position: absolute;
-    bottom: -32px;
-    left: 50%;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: #ffffff;
-    transform: translateX(-50%);
-    transform-origin: 0 0;
-    scale: 0;
-    opacity: 0;
-    z-index: -1;
-    transition: all 0.48s 0.2s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-
-  label::before {
-    content: '';
-    position: absolute;
-    top: -24px;
-    left: 50%;
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background-color: #ffffff;
-    transform: translate(-50%, -50%);
-    z-index: -1;
-    opacity: 0;
-    scale: 0;
-    transform-origin: 0 0;
-    transition: all 0.48s cubic-bezier(0.23, 1, 0.32, 1);
+    background-color: var(--color-surface);
+    color: var(--color-secondary);
+    transition: background var(--motion-dur-hover, 130ms) ease,
+      color var(--motion-dur-hover, 130ms) ease,
+      border-color var(--motion-dur-hover, 130ms) ease,
+      transform var(--motion-dur-hover, 130ms) ease;
   }
 
   label:hover {
-    border-color: #ffffff;
-    color: #ffffff;
+    border-color: var(--color-border-subtle);
+    background-color: var(--color-surface-subtle);
+    color: var(--color-text);
   }
 
   input:focus-visible + label {
-    border-color: #ffffff;
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-bg);
   }
 
   input:checked + label {
-    border-color: transparent;
-    color: #0b0d10;
-    scale: 1.1;
-  }
-
-  input:checked + label::after {
-    bottom: -16px;
-    opacity: 1;
-    scale: 1;
-    box-shadow: 0rem 6px 13px rgba(255, 255, 255, 0.1),
-      0rem 24px 24px rgba(255, 255, 255, 0.09),
-      0rem 55px 33px rgba(255, 255, 255, 0.05),
-      0rem 97px 39px rgba(255, 255, 255, 0.01),
-      0rem 152px 43px rgba(255, 255, 255, 0);
-  }
-
-  input:checked + label::before {
-    opacity: 1;
-    scale: 1;
-    top: 50%;
-    box-shadow: 0rem 6px 13px rgba(255, 255, 255, 0.1),
-      0rem 24px 24px rgba(255, 255, 255, 0.09),
-      0rem 55px 33px rgba(255, 255, 255, 0.05),
-      0rem 97px 39px rgba(255, 255, 255, 0.01),
-      0rem 152px 43px rgba(255, 255, 255, 0);
+    border-color: var(--color-primary);
+    background-color: var(--color-primary);
+    color: #ffffff;
+    box-shadow: var(--shadow-xs);
   }
 }
 
@@ -172,12 +122,11 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
-  color: var(--color-text);
-  font-size: 20px;
-  font-weight: 700;
-  opacity: 0.58;
+  width: 36px;
+  height: 40px;
+  color: var(--color-secondary);
+  font-size: 16px;
+  font-weight: 600;
   user-select: none;
 }
 </style>

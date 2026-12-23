@@ -251,21 +251,24 @@ button {
 .track {
   display: flex;
   align-items: center;
-  padding: 8px;
-  border-radius: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 12px);
   user-select: none;
+  transition: background var(--motion-dur-hover, 130ms) ease;
 
   .no {
     display: flex;
     justify-content: center;
     align-items: center;
     border-radius: 8px;
-    margin: 0 20px 0 10px;
-    width: 12px;
-    color: var(--color-text);
+    margin: 0 18px 0 8px;
+    width: 14px;
+    color: var(--color-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
     cursor: default;
     span {
-      opacity: 0.58;
+      opacity: 0.86;
     }
   }
 
@@ -284,11 +287,11 @@ button {
   }
 
   .track-cover {
-    border-radius: 8px;
-    height: 46px;
-    width: 46px;
-    margin-right: 20px;
-    border: 1px solid rgba(0, 0, 0, 0.04);
+    border-radius: var(--radius-sm, 8px);
+    height: 44px;
+    width: 44px;
+    margin-right: 16px;
+    border: 1px solid var(--color-border-hairline);
     cursor: pointer;
   }
 
@@ -304,7 +307,7 @@ button {
       flex-direction: column;
     }
     .title {
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 600;
       color: var(--color-text);
       cursor: default;
@@ -317,12 +320,12 @@ button {
       .featured {
         margin-right: 2px;
         font-weight: 500;
-        font-size: 14px;
+        font-size: 13px;
         opacity: 0.72;
       }
       .sub-title {
-        color: #7a7a7a;
-        opacity: 0.7;
+        color: var(--color-secondary);
+        opacity: 0.82;
         margin-left: 4px;
       }
     }
@@ -350,9 +353,8 @@ button {
   .album {
     flex: 1;
     display: flex;
-    font-size: 16px;
-    opacity: 0.88;
-    color: var(--color-text);
+    font-size: 13px;
+    color: var(--color-secondary);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -360,15 +362,14 @@ button {
   }
   .time,
   .count {
-    font-size: 16px;
+    font-size: 13px;
     width: 50px;
     cursor: default;
     display: flex;
     justify-content: flex-end;
     margin-right: 10px;
     font-variant-numeric: tabular-nums;
-    opacity: 0.88;
-    color: var(--color-text);
+    color: var(--color-secondary);
   }
   .count {
     font-weight: bold;

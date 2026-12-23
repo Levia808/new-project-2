@@ -1,0 +1,136 @@
+/* Aria Global Design System & Motion Tokens
+ * Light theme uses crisp neutral canvas (#F7F7F8) and pure white surfaces (#FFFFFF).
+ * Dark theme uses deep gray-purple tones (#14131A / #1C1A24) with unified accent (#E94E62).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* 1. Color Tokens (Backward-compatible + Semantic) */
+  --color-body-bg: #F7F7F8;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-surface-subtle: #EFEFF2;
+  --color-surface-hover: #E6E6EB;
+  --color-text: #252630;
+  --color-secondary: #858994;
+  --color-text-muted: #A3A7B2;
+  --color-primary: #E94E62;
+  --color-primary-hover: #D93E52;
+  --color-primary-active: #C43144;
+  --color-primary-bg: rgba(233, 78, 98, 0.12);
+  --color-primary-gradient: #E94E62;
+  --color-secondary-bg: #EFEFF2;
+  --color-navbar-bg: rgba(255, 255, 255, 0.88);
+  --color-chrome-bg: rgba(247, 247, 248, 0.86);
+  --color-primary-bg-for-transparent: rgba(233, 78, 98, 0.14);
+  --color-secondary-bg-for-transparent: rgba(37, 38, 48, 0.06);
+
+  --color-border-hairline: rgba(37, 38, 48, 0.08);
+  --color-border-subtle: rgba(37, 38, 48, 0.13);
+  --color-border-focus: rgba(233, 78, 98, 0.45);
+
+  --color-success: #24A16B;
+  --color-success-bg: rgba(36, 161, 107, 0.12);
+  --color-warning: #D9822B;
+  --color-warning-bg: rgba(217, 130, 43, 0.12);
+  --color-danger: #E04856;
+  --color-danger-bg: rgba(224, 72, 86, 0.12);
+
+  /* 2. Typography */
+  --font-sans: 'Barlow', ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei',
+    'Source Han Sans SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif,
+    'microsoft uighur';
+  --font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', ui-monospace, monospace;
+
+  /* 3. Spacing System */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* 4. Border Radius */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* 5. Shadows */
+  --shadow-xs: 0 1px 2px rgba(20, 20, 28, 0.04);
+  --shadow-sm: 0 4px 14px rgba(20, 20, 28, 0.06);
+  --shadow-md: 0 12px 32px rgba(20, 20, 28, 0.09);
+  --shadow-lg: 0 22px 54px rgba(20, 20, 28, 0.14);
+  --shadow-cover: 0 10px 26px rgba(20, 20, 28, 0.12);
+
+  /* 6. Motion Design System Tokens */
+  --motion-dur-hover: 130ms;
+  --motion-dur-icon: 160ms;
+  --motion-dur-lyric-glow: 200ms;
+  --motion-dur-lyric-line: 320ms;
+  --motion-dur-cover: 440ms;
+  --motion-dur-bg: 650ms;
+  --motion-dur-overlay: 420ms;
+  --motion-dur-layout: 360ms;
+
+  --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-switch: cubic-bezier(0.2, 0, 0, 1);
+
+  --motion-stagger-step: 36ms;
+  --html-overflow-y: overlay;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-body-bg: #14131A;
+  --color-surface: #1C1A24;
+  --color-surface-elevated: #23212E;
+  --color-surface-subtle: #282534;
+  --color-surface-hover: #302D3E;
+  --color-text: #F3F2F7;
+  --color-secondary: #9A97A8;
+  --color-text-muted: #6C697A;
+  --color-primary: #E94E62;
+  --color-primary-hover: #F25F72;
+  --color-primary-active: #D43E52;
+  --color-primary-bg: rgba(233, 78, 98, 0.16);
+  --color-primary-gradient: #E94E62;
+  --color-secondary-bg: #23212E;
+  --color-navbar-bg: rgba(28, 26, 36, 0.90);
+  --color-chrome-bg: rgba(20, 19, 26, 0.86);
+  --color-primary-bg-for-transparent: rgba(233, 78, 98, 0.20);
+  --color-secondary-bg-for-transparent: rgba(243, 242, 247, 0.08);
+
+  --color-border-hairline: rgba(243, 242, 247, 0.08);
+  --color-border-subtle: rgba(243, 242, 247, 0.13);
+  --color-border-focus: rgba(233, 78, 98, 0.52);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.48);
+  --shadow-cover: 0 14px 32px rgba(0, 0, 0, 0.38);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-dur-hover: 1ms;
+    --motion-dur-icon: 1ms;
+    --motion-dur-lyric-glow: 1ms;
+    --motion-dur-lyric-line: 1ms;
+    --motion-dur-cover: 1ms;
+    --motion-dur-bg: 1ms;
+    --motion-dur-overlay: 1ms;
+    --motion-dur-layout: 1ms;
+    --motion-stagger-step: 0ms;
+  }
+}

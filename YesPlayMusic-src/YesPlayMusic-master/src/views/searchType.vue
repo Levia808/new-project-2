@@ -83,6 +83,15 @@ export default {
     this.fetchData();
   },
   methods: {
+    normalizeSearchPayload(response) {
+      if (!response || typeof response !== 'object') return {};
+      return (
+        response.result ||
+        response.data?.result ||
+        response.data ||
+        response
+      );
+    },
     fetchData() {
       const typeTable = {
         musicVideos: 1004,
@@ -96,30 +105,30 @@ export default {
         type: typeTable[this.type],
         offset: this.result.length,
       }).then(result => {
-        result = result.result;
+        result = this.normalizeSearchPayload(result);
         this.hasMore = result.hasMore ?? true;
         switch (this.type) {
           case 'musicVideos':
-            this.result.push(...result.mvs);
+            this.result.push(...(result.mvs || []));
             if (result.mvCount <= this.result.length) {
               this.hasMore = false;
             }
             break;
           case 'artists':
-            this.result.push(...result.artists);
+            this.result.push(...(result.artists || []));
             break;
           case 'albums':
-            this.result.push(...result.albums);
+            this.result.push(...(result.albums || []));
             if (result.albumCount <= this.result.length) {
               this.hasMore = false;
             }
             break;
           case 'tracks':
-            this.result.push(...result.songs);
+            this.result.push(...(result.songs || []));
             this.getTracksDetail();
             break;
           case 'playlists':
-            this.result.push(...result.playlists);
+            this.result.push(...(result.playlists || []));
             break;
         }
         NProgress.done();
@@ -130,7 +139,7 @@ export default {
       const trackIDs = this.result.map(t => t.id);
       if (trackIDs.length === 0) return;
       getTrackDetail(trackIDs.join(',')).then(result => {
-        this.result = result.songs;
+        this.result = result?.songs || [];
       });
     },
   },

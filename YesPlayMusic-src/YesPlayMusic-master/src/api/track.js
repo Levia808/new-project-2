@@ -1,10 +1,10 @@
-﻿import store from '@/store';
+import store from '@/store';
 import request from '@/utils/request';
 import { isNeteaseUrlLoggedIn } from '@/utils/auth';
 import { mapTrackPlayableStatus } from '@/utils/common';
 import { resolveSongUrl, normalizeNeteaseUrlQuality } from '@/api/neteaseUrl';
 import {
-  cacheTrackDetail,
+  cacheTrackDetails,
   getTrackDetailFromCache,
   cacheLyric,
   getLyricFromCache,
@@ -91,6 +91,33 @@ export function getMP3(id) {
  * 璇存槑 : 璋冪敤姝ゆ帴鍙?, 浼犲叆闊充箰 id(鏀寔澶氫釜 id, 鐢?, 闅斿紑), 鍙幏寰楁瓕鏇茶鎯?娉ㄦ剰:姝屾洸灏侀潰鐜板湪闇€瑕侀€氳繃涓撹緫鍐呭鎺ュ彛鑾峰彇)
  * @param {string} ids - 闊充箰 id, 渚嬪 ids=405998841,33894312
  */
+const detailRequests = new Map();
+const lyricRequests = new Map();
+const wordLyricRequests = new Map();
+
+export function getWordLyric(id) {
+  const key = Number(id);
+  if (!wordLyricRequests.has(key)) {
+    const pending = request({ url: '/lyric/new', method: 'get', params: { id: key } });
+    wordLyricRequests.set(key, pending.finally(() => wordLyricRequests.delete(key)));
+  }
+  return wordLyricRequests.get(key);
+}
+
+function refreshCached(requests, key, readCache, fetchLatest) {
+  let current = requests.get(key);
+  if (!current) {
+    current = fetchLatest().finally(() => requests.delete(key));
+    requests.set(key, current);
+  }
+  // The refresh is deliberately started while reading IndexedDB, but never left unhandled.
+  current.catch(error => console.debug('Metadata refresh unavailable:', error.name));
+  return readCache().catch(error => {
+    console.debug('Metadata cache unavailable:', error.name);
+    return undefined;
+  }).then(cached => cached ?? current);
+}
+
 export function getTrackDetail(ids) {
   const fetchLatest = () => {
     return request({
@@ -100,27 +127,18 @@ export function getTrackDetail(ids) {
         ids,
       },
     }).then(data => {
-      data.songs.map(song => {
-        const privileges = data.privileges.find(t => t.id === song.id);
-        cacheTrackDetail(song, privileges);
-      });
+      cacheTrackDetails(data.songs, data.privileges);
       data.songs = mapTrackPlayableStatus(data.songs, data.privileges);
       return data;
     });
   };
-  fetchLatest();
-
-  let idsInArray = [String(ids)];
-  if (typeof ids === 'string') {
-    idsInArray = ids.split(',');
-  }
-
-  return getTrackDetailFromCache(idsInArray).then(result => {
-    if (result) {
-      result.songs = mapTrackPlayableStatus(result.songs, result.privileges);
-    }
-    return result ?? fetchLatest();
-  });
+  const key = String(ids);
+  const readCache = async () => {
+    const result = await getTrackDetailFromCache(key.split(','));
+    if (result) result.songs = mapTrackPlayableStatus(result.songs, result.privileges);
+    return result;
+  };
+  return refreshCached(detailRequests, key, readCache, fetchLatest);
 }
 
 /**
@@ -142,11 +160,7 @@ export function getLyric(id) {
     });
   };
 
-  fetchLatest();
-
-  return getLyricFromCache(id).then(result => {
-    return result ?? fetchLatest();
-  });
+  return refreshCached(lyricRequests, Number(id), () => getLyricFromCache(id), fetchLatest);
 }
 
 /**

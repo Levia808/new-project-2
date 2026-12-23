@@ -34,18 +34,7 @@ import 'vscode-codicons/dist/codicon.css';
 
 import { mapState } from 'vuex';
 
-function getIpcRenderer() {
-  if (typeof window === 'undefined' || typeof window.require !== 'function') {
-    return null;
-  }
-  try {
-    return window.require('electron').ipcRenderer;
-  } catch {
-    return null;
-  }
-}
-
-const ipcRenderer = getIpcRenderer();
+import { desktop } from '@/electron/desktopBridge';
 
 export default {
   name: 'Win32Titlebar',
@@ -58,24 +47,22 @@ export default {
     ...mapState(['title']),
   },
   created() {
-    if (ipcRenderer) {
-      ipcRenderer.on('isMaximized', (_, value) => {
-        this.isMaximized = value;
-      });
-    }
+    this._stopWindowSubscription = desktop?.onMaximized(value => {
+      this.isMaximized = value;
+    });
+  },
+  beforeDestroy() {
+    this._stopWindowSubscription?.();
   },
   methods: {
     windowMinimize() {
-      if (!ipcRenderer) return;
-      ipcRenderer.send('minimize');
+      desktop?.minimize();
     },
     windowMaxRestore() {
-      if (!ipcRenderer) return;
-      ipcRenderer.send('maximizeOrUnmaximize');
+      desktop?.toggleMaximize();
     },
     windowClose() {
-      if (!ipcRenderer) return;
-      ipcRenderer.send('close');
+      desktop?.close();
     },
   },
 };
@@ -111,11 +98,13 @@ export default {
       justify-content: center;
       align-items: center;
       border: 0;
-      border-radius: 0;
+      border-radius: var(--radius-xs, 6px);
       background: transparent;
       box-shadow: none;
-      color: rgba(255, 255, 255, 0.86);
-      transition: transform 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+      color: var(--color-secondary);
+      transition: transform var(--motion-dur-hover, 130ms) ease,
+        color var(--motion-dur-hover, 130ms) ease,
+        background var(--motion-dur-hover, 130ms) ease;
       cursor: pointer;
       -webkit-app-region: no-drag;
       svg {
@@ -128,22 +117,21 @@ export default {
         stroke-linejoin: round;
       }
       &:hover {
-        transform: translateY(calc(-2px * var(--titlebar-control-scale)));
-        background: transparent;
+        background: var(--color-secondary-bg-for-transparent);
         box-shadow: none;
-        color: rgba(255, 255, 255, 0.98);
+        color: var(--color-text);
       }
       &:active {
-        transform: translateY(0);
+        transform: scale(0.95);
         background: transparent;
       }
       &.close {
         &:hover {
-          background: transparent;
-          color: rgba(255, 92, 92, 0.98);
+          background: rgba(233, 78, 98, 0.14);
+          color: var(--color-primary, #E94E62);
         }
         &:active {
-          background: transparent;
+          background: rgba(233, 78, 98, 0.22);
         }
       }
       &.minimize {

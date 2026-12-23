@@ -14,3 +14,15 @@ dist_electron
 build
 images
 script
+
+# Runtime/user state is never a Docker build input.
+**/runtime/config/**
+**/cookie.txt
+**/member_config.json
+**/download_history.json
+**/.env
+**/.env.*
+**/*.log
+**/*.pid
+**/downloads/**
+**/logs/**

@@ -117,31 +117,43 @@ export default {
 
 <style lang="scss" scoped>
 .fm {
-  padding: 1rem;
-  background: var(--color-secondary-bg);
-  border-radius: 1rem;
+  padding: 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-sm);
   display: flex;
   height: 198px;
   box-sizing: border-box;
+  transition: transform var(--motion-dur-layout, 360ms) var(--motion-ease-enter),
+    box-shadow var(--motion-dur-layout, 360ms) var(--motion-ease-enter);
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
 }
 .cover {
   height: 100%;
-  clip-path: border-box;
-  border-radius: 0.75rem;
-  margin-right: 1.2rem;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-md, 12px);
+  margin-right: 18px;
   cursor: pointer;
   user-select: none;
+  box-shadow: var(--shadow-cover);
 }
 .right-part {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  color: var(--color-text);
+  color: #ffffff;
   width: 100%;
+  min-width: 0;
   .title {
-    font-size: 1.6rem;
-    font-weight: 600;
-    margin-bottom: 0.6rem;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 6px;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -149,7 +161,8 @@ export default {
     word-break: break-all;
   }
   .artist {
-    opacity: 0.68;
+    opacity: 0.78;
+    font-size: 13px;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -159,32 +172,34 @@ export default {
   .controls {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
-    margin-left: -0.4rem;
+    align-items: center;
+    margin-left: -4px;
     .buttons {
       display: flex;
+      align-items: center;
     }
     .button-icon {
-      margin: 0 8px 0 0;
+      margin: 0 6px 0 0;
     }
     .svg-icon {
-      width: 24px;
-      height: 24px;
+      width: 20px;
+      height: 20px;
     }
     .svg-icon#thumbs-down {
-      width: 22px;
-      height: 22px;
+      width: 18px;
+      height: 18px;
     }
     .card-name {
-      font-size: 1rem;
-      opacity: 0.18;
+      font-size: 12px;
+      opacity: 0.6;
       display: flex;
       align-items: center;
-      font-weight: 600;
+      font-weight: 640;
+      letter-spacing: 0.02em;
       user-select: none;
       .svg-icon {
-        width: 18px;
-        height: 18px;
+        width: 15px;
+        height: 15px;
         margin-right: 6px;
       }
     }

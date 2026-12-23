@@ -1,10 +1,23 @@
-const webpack = require('webpack');
 const path = require('path');
+const fs = require('fs');
+const packaging = require('./scripts/check-package-inputs.cjs');
+
+// Vue removes its bundle output before Electron Builder hooks run.
+if (process.argv.some(arg => ['electron:build', 'build:electron'].includes(arg))) {
+  if (process.argv.some(arg => /^--(?:dest|config|prepackaged)(?:[.=]|$)|^-c/.test(arg))) {
+    throw new Error('Package configuration and output overrides are not supported.');
+  }
+  packaging.preflight(__dirname);
+  if (fs.existsSync(path.join(__dirname, 'dist_electron'))) {
+    throw new Error('Use a fresh packaging project with no prior output.');
+  }
+}
 function resolve(dir) {
   return path.join(__dirname, dir);
 }
 
 module.exports = {
+  lintOnSave: false,
   // 生产环境打包不输出 map
   productionSourceMap: false,
   devServer: {
@@ -43,6 +56,13 @@ module.exports = {
     },
   },
   chainWebpack(config) {
+    if (config.plugins.has('prefetch-index')) {
+      config.plugin('prefetch-index').tap(args => {
+        const options = args[0];
+        options.fileBlacklist = [...(options.fileBlacklist || []), /aria-(now-playing|legacy-player)/];
+        return args;
+      });
+    }
     config.module.rules.delete('svg');
     config.module.rule('svg').exclude.add(resolve('src/assets/icons')).end();
     config.module
@@ -64,6 +84,15 @@ module.exports = {
       .end();
 
     config.module
+      .rule('js')
+      .test(/\.m?jsx?$/)
+      .include.add(resolve('src'))
+      .end()
+      .use('babel-loader')
+      .loader('babel-loader')
+      .end();
+
+    config.module
       .rule('webpack4_es_fallback')
       .test(/\.js$/)
       .include.add(/node_modules/)
@@ -73,34 +102,24 @@ module.exports = {
       .options({ target: 'es2015', format: "cjs" })
       .end();
 
-    // LimitChunkCountPlugin 可以通过合并块来对块进行后期处理。用以解决 chunk 包太多的问题
-    config.plugin('chunkPlugin').use(webpack.optimize.LimitChunkCountPlugin, [
-      {
-        maxChunks: 3,
-        minChunkSize: 10_000,
-      },
-    ]);
   },
   // 添加插件的配置
   pluginOptions: {
     // electron-builder的配置文件
     electronBuilder: {
-      nodeIntegration: true,
+      nodeIntegration: false,
+      preload: 'src/electron/preload.js',
+      customFileProtocol: '/',
       externals: ['@unblockneteasemusic/rust-napi'],
       builderOptions: {
         productName: 'Aria',
         copyright: 'Copyright (c) Aria',
         // compression: "maximum", // 机器好的可以打开，配置压缩，开启后会让 .AppImage 格式的客户端启动缓慢
-        asar: true,
-        publish: [
-          {
-            provider: 'github',
-            owner: 'Levia808',
-            repo: 'Aria',
-            vPrefixedTagName: true,
-            releaseType: 'draft',
-          },
-        ],
+        asar: false,
+        files: packaging.APP_PATTERNS,
+        beforePack: packaging.beforePack,
+        afterPack: packaging.afterPack,
+        publish: null,
         directories: {
           output: 'dist_electron',
         },
@@ -108,6 +127,7 @@ module.exports = {
           {
             from: 'build/netease-url-backend/Netease_url-main',
             to: 'Netease_url-main',
+            filter: packaging.BACKEND_PATTERNS,
           },
         ],
         mac: {
@@ -134,7 +154,6 @@ module.exports = {
           ],
           publisherName: 'Aria',
           icon: 'build/icons/icon.ico',
-          publish: ['github'],
         },
         linux: {
           target: [
@@ -164,15 +183,24 @@ module.exports = {
             },
           ],
           category: 'Music',
-          icon: './build/icon.icns',
+          icon: 'build/icons',
         },
         dmg: {
           icon: 'build/icons/icon.icns',
         },
+        deb: {
+          // Keep electron-builder's runtime dependencies; apt also supplies ffmpeg and ffprobe.
+          depends: ['libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'ffmpeg', 'desktop-file-utils'],
+        },
+        appImage: {
+          artifactName: '${productName}-${version}-linux-${arch}.${ext}',
+        },
         nsis: {
-          oneClick: true,
+          artifactName: '${productName}-${version}-windows-${arch}-setup.${ext}',
+          oneClick: false,
           perMachine: true,
-          deleteAppDataOnUninstall: true,
+          allowToChangeInstallationDirectory: true,
+          deleteAppDataOnUninstall: false,
         },
       },
       // 主线程的配置文件
@@ -186,10 +214,12 @@ module.exports = {
           path.join(__dirname, 'node_modules/jsbi/dist/jsbi-cjs.js')
         );
 
+        // The main bundle does not inherit Vue CLI's renderer Babel rules.
         config.module
           .rule('webpack4_es_fallback')
           .test(/\.js$/)
-          .include.add(/node_modules/)
+          .include.add(resolve('src'))
+          .add(/node_modules/)
           .end()
           .use('esbuild-loader')
           .loader('esbuild-loader')

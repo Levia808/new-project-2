@@ -6,16 +6,16 @@ import store from '@/store';
 const themeColorPresets = {
   default: {
     light: {
-      primary: '#335eea',
-      primaryBg: '#eaeffd',
-      primaryBgForTransparent: 'rgba(189, 207, 255, 0.28)',
-      primaryGradient: '#335eea',
+      primary: '#E94E62',
+      primaryBg: 'rgba(233, 78, 98, 0.12)',
+      primaryBgForTransparent: 'rgba(233, 78, 98, 0.14)',
+      primaryGradient: '#E94E62',
     },
     dark: {
-      primary: '#335eea',
-      primaryBg: '#bbcdff',
-      primaryBgForTransparent: 'rgba(255, 255, 255, 0.12)',
-      primaryGradient: '#335eea',
+      primary: '#E94E62',
+      primaryBg: 'rgba(233, 78, 98, 0.16)',
+      primaryBgForTransparent: 'rgba(233, 78, 98, 0.20)',
+      primaryGradient: '#E94E62',
     },
   },
   sunset: {
@@ -199,9 +199,13 @@ export function changeAppearance(appearance) {
       : 'light';
   }
   document.body.setAttribute('data-theme', appearance);
-  document
-    .querySelector('meta[name="theme-color"]')
-    .setAttribute('content', appearance === 'dark' ? '#222' : '#fff');
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute(
+      'content',
+      appearance === 'dark' ? '#14131A' : '#F7F7F8'
+    );
+  }
 }
 
 export function splitSoundtrackAlbumTitle(title) {

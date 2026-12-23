@@ -108,24 +108,30 @@ export default {
 <style lang="scss" scoped>
 .cover {
   position: relative;
-  transition: transform 0.3s;
+  transition: transform var(--motion-dur-hover, 130ms) var(--motion-ease-enter);
 }
 .cover-container {
   position: relative;
   width: 100%;
+  border-radius: var(--radius-md, 12px);
 }
 .progressive-image {
-  border-radius: 0.75em;
+  border-radius: var(--radius-md, 12px);
   width: 100%;
   user-select: none;
   aspect-ratio: 1 / 1;
-  border: 1px solid rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow var(--motion-dur-icon, 160ms) var(--motion-ease-enter);
 }
 
 .cover-hover {
   &:hover {
     cursor: pointer;
-    /* transform: scale(1.02); */
+    transform: translateY(-2px);
+  }
+  &:hover .progressive-image {
+    box-shadow: var(--shadow-md);
   }
 }
 
@@ -144,23 +150,27 @@ export default {
   display: flex;
   justify-content: center;
   align-items: center;
-  color: white;
-  backdrop-filter: blur(8px);
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #252630;
+  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
   height: 22%;
   width: 22%;
   border-radius: 50%;
   cursor: default;
-  transition: 0.2s;
+  transition: transform var(--motion-dur-hover, 130ms) ease,
+    background var(--motion-dur-hover, 130ms) ease,
+    color var(--motion-dur-hover, 130ms) ease;
   .svg-icon {
-    width: 50%;
-    margin: {
-      left: 4px;
-    }
+    width: 46%;
+    margin-left: 3px;
   }
   &:hover {
-    background: rgba(255, 255, 255, 0.28);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+    transform: scale(1.06);
   }
   &:active {
     transform: scale(0.94);
@@ -169,22 +179,23 @@ export default {
 
 .shadow {
   position: absolute;
-  top: 12px;
+  top: 10px;
   height: 100%;
   width: 100%;
-  filter: blur(16px) opacity(0.6);
-  transform: scale(0.92, 0.96);
+  filter: blur(18px) opacity(0.32);
+  transform: scale(0.92, 0.95);
   z-index: -1;
   background-size: cover;
-  border-radius: 0.75em;
+  border-radius: var(--radius-md, 12px);
   aspect-ratio: 1 / 1;
 }
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.3s;
+  transition: opacity var(--motion-dur-icon, 160ms) var(--motion-ease-enter);
 }
-.fade-enter, .fade-leave-to /* .fade-leave-active below version 2.1.8 */ {
+.fade-enter,
+.fade-leave-to {
   opacity: 0;
 }
 </style>

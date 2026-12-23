@@ -1,0 +1,21 @@
+{
+  "name": "aria-ui-migration-spike",
+  "version": "0.0.0",
+  "private": true,
+  "main": "background.js",
+  "scripts": {
+    "build": "vue-cli-service build",
+    "electron:build": "vue-cli-service electron:build --dir --win"
+  },
+  "dependencies": {
+    "@vue/compat": "^3.5.22",
+    "element-plus": "^2.14.7",
+    "vue": "^3.5.22"
+  },
+  "devDependencies": {
+    "@vue/cli-plugin-babel": "5.0.9",
+    "@vue/cli-service": "5.0.9",
+    "electron": "13.6.7",
+    "vue-cli-plugin-electron-builder": "~2.1.1"
+  }
+}

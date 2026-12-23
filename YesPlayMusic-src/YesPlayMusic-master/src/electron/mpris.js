@@ -1,40 +1,61 @@
 import dbus from 'dbus-next';
 import { ipcMain, app } from 'electron';
+import { guardIpc } from './ipcPolicy';
 
-export function createMpris(window) {
+export function createMpris(window, origin) {
+  const bridge = guardIpc(ipcMain, window, origin);
   const Player = require('mpris-service');
   const renderer = window.webContents;
+  let position = 0;
+  let sampledAt = process.hrtime.bigint();
+  let running = false;
+  const getPosition = () => position + (running
+    ? Number((process.hrtime.bigint() - sampledAt) / BigInt(1000))
+    : 0);
+  const anchor = microseconds => {
+    position = microseconds;
+    sampledAt = process.hrtime.bigint();
+  };
 
   const player = Player({
     name: 'aria',
     identity: 'Aria',
   });
 
+  player.getPosition = getPosition;
+
   player.on('next', () => renderer.send('next'));
   player.on('previous', () => renderer.send('previous'));
   player.on('playpause', () => renderer.send('play'));
-  player.on('play', () => renderer.send('play'));
-  player.on('pause', () => renderer.send('play'));
+  player.on('play', () => renderer.send('play', true));
+  player.on('pause', () => renderer.send('play', false));
   player.on('quit', () => app.exit());
-  player.on('position', args =>
-    renderer.send('setPosition', args.position / 1000 / 1000)
-  );
+  player.on('position', ({ trackId, position }) => {
+    const metadata = player.metadata;
+    if (trackId !== metadata?.['mpris:trackid'] || !Number.isFinite(position)) return;
+    if (position < 0 || position > metadata['mpris:length']) return;
+    renderer.send('setPosition', position / 1000000);
+  });
   player.on('loopStatus', () => renderer.send('repeat'));
   player.on('shuffle', () => renderer.send('shuffle'));
 
-  ipcMain.on('player', (e, { playing }) => {
+  bridge.on('player', (e, { playing }) => {
+    if (e.sender !== renderer) return;
+    if (playing !== running) anchor(getPosition());
+    running = playing;
     player.playbackStatus = playing
       ? Player.PLAYBACK_STATUS_PLAYING
       : Player.PLAYBACK_STATUS_PAUSED;
   });
 
-  ipcMain.on('metadata', (e, metadata) => {
+  bridge.on('metadata', (e, metadata) => {
     // 更新 Mpris 状态前将位置设为0, 否则 OSDLyrics 获取到的进度是上首音乐切换时的进度
-    player.getPosition = () => 0;
+    if (e.sender !== renderer) return;
+    anchor(0);
     player.metadata = {
       'mpris:trackid': player.objectPath('track/' + metadata.trackId),
       'mpris:artUrl': metadata.artwork[0].src,
-      'mpris:length': metadata.length * 1000 * 1000,
+      'mpris:length': Math.round(metadata.length * 1000000),
       'xesam:title': metadata.title,
       'xesam:album': metadata.album,
       'xesam:artist': metadata.artist.split(','),
@@ -42,16 +63,17 @@ export function createMpris(window) {
     };
   });
 
-  ipcMain.on('playerCurrentTrackTime', (e, position) => {
-    player.getPosition = () => position * 1000 * 1000;
-    try { player.seeked(position * 1000 * 1000); } catch {}
+  bridge.on('playerCurrentTrackTime', (e, position) => {
+    if (e.sender === renderer && Number.isFinite(position)) anchor(Math.round(position * 1000000));
   });
 
-  ipcMain.on('seeked', (e, position) => {
-    try { player.seeked(position * 1000 * 1000); } catch {}
+  bridge.on('seeked', (e, position) => {
+    if (e.sender !== renderer || !Number.isFinite(position)) return;
+    anchor(Math.round(position * 1000000));
+    player.seeked(Math.round(position * 1000000));
   });
 
-  ipcMain.on('switchRepeatMode', (e, mode) => {
+  bridge.on('switchRepeatMode', (e, mode) => {
     switch (mode) {
       case 'off':
         player.loopStatus = Player.LOOP_STATUS_NONE;
@@ -65,30 +87,35 @@ export function createMpris(window) {
     }
   });
 
-  ipcMain.on('switchShuffle', (e, shuffle) => {
+  bridge.on('switchShuffle', (e, shuffle) => {
     player.shuffle = shuffle;
   });
 }
 
-export async function createDbus(window) {
+export async function createDbus(window, origin) {
   const bus = dbus.sessionBus();
   const Variant = dbus.Variant;
 
-  const osdService = await bus.getProxyObject(
-    'org.osdlyrics.Daemon',
-    '/org/osdlyrics/Lyrics'
-  );
+  let osdInterface;
+  try {
+    const osdService = await bus.getProxyObject('org.osdlyrics.Daemon', '/org/osdlyrics/Lyrics');
+    osdInterface = osdService.getInterface('org.osdlyrics.Lyrics');
+  } catch (error) {
+    bus.disconnect();
+    throw error;
+  }
+  if (window.isDestroyed()) {
+    bus.disconnect();
+    return;
+  }
 
-  const osdInterface = osdService.getInterface('org.osdlyrics.Lyrics');
-
-  ipcMain.on('sendLyrics', async (e, { track, lyrics }) => {
+  const bridge = guardIpc(ipcMain, window, origin);
+  bridge.handle('save-osd-lyrics', async (event, { track, lyrics }) => {
     const metadata = {
       title: new Variant('s', track.name),
       artist: new Variant('s', track.ar.map(ar => ar.name).join(', ')),
     };
-
     await osdInterface.SetLyricContent(metadata, Buffer.from(lyrics));
-
-    window.webContents.send('saveLyricFinished');
   });
+  window.once('closed', () => bus.disconnect());
 }

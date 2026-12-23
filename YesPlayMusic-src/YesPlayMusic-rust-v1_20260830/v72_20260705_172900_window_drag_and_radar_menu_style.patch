@@ -1,0 +1,153 @@
+diff --git a/YesPlayMusic-src/YesPlayMusic-master/src/App.vue b/YesPlayMusic-src/YesPlayMusic-master/src/App.vue
+index 4e6bd5de..e5552dbe 100644
+--- a/YesPlayMusic-src/YesPlayMusic-master/src/App.vue
++++ b/YesPlayMusic-src/YesPlayMusic-master/src/App.vue
+@@ -7,6 +7,11 @@
+     }"
+   >
+     <Scrollbar v-show="!showLyrics" ref="scrollbar" />
++    <div
++      v-show="showNavbar && showWin32Titlebar"
++      class="window-drag-bar"
++      aria-hidden="true"
++    ></div>
+     <Navbar v-show="showNavbar" ref="navbar" />
+     <Win32Titlebar v-show="showNavbar && showWin32Titlebar" />
+     <main
+@@ -306,6 +311,22 @@ export default {
+   top: 12px;
+ }
+ 
++.window-drag-bar {
++  display: none;
++}
++
++#app.compact-navbar .window-drag-bar {
++  position: fixed;
++  top: 0;
++  right: 0;
++  left: 0;
++  display: block;
++  height: 32px;
++  z-index: 230;
++  -webkit-app-region: drag;
++  user-select: none;
++}
++
+ main {
+   position: fixed;
+   top: 0;
+diff --git a/YesPlayMusic-src/YesPlayMusic-master/src/components/ContextMenu.vue b/YesPlayMusic-src/YesPlayMusic-master/src/components/ContextMenu.vue
+index 15d9e4c4..869800f0 100644
+--- a/YesPlayMusic-src/YesPlayMusic-master/src/components/ContextMenu.vue
++++ b/YesPlayMusic-src/YesPlayMusic-master/src/components/ContextMenu.vue
+@@ -174,11 +174,62 @@ export default {
+   }
+ }
+ 
++.menu ::v-deep(.codex-radar-background-action) {
++  position: relative;
++  gap: 8px;
++  font-weight: 600;
++  font-size: 14px;
++  padding: 10px 12px;
++  border-radius: 6px;
++  cursor: default;
++  color: #ffffff;
++  display: flex;
++  align-items: center;
++  transition: background 180ms ease, color 180ms ease, filter 300ms ease,
++    transform 300ms ease;
++
++  &:hover,
++  &:focus {
++    color: #ffffff;
++    background: #21262c;
++    outline: none;
++  }
++
++  &:active,
++  &:focus {
++    background: #1a1f24;
++  }
++
++  &::before {
++    content: '';
++    position: absolute;
++    top: 5px;
++    bottom: 5px;
++    left: -6px;
++    width: 4px;
++    border-radius: 5px;
++    background: #2f81f7;
++    opacity: 0;
++    transition: opacity 180ms ease;
++  }
++
++  &:hover::before,
++  &:focus::before,
++  &:active::before {
++    opacity: 1;
++  }
++}
++
+ .menu:hover .item:not(:hover) {
+   filter: blur(1px);
+   transform: scale(0.96);
+ }
+ 
++.menu:hover ::v-deep(.codex-radar-background-action:not(:hover)) {
++  filter: blur(1px);
++  transform: scale(0.96);
++}
++
+ hr {
+   margin: 6px 10px;
+   background: rgba(125, 133, 144, 0.18);
+diff --git a/YesPlayMusic-src/YesPlayMusic-master/tests/v17_20260630_titlebar_controls_check.js b/YesPlayMusic-src/YesPlayMusic-master/tests/v17_20260630_titlebar_controls_check.js
+index d849dfea..7e2b0c80 100644
+--- a/YesPlayMusic-src/YesPlayMusic-master/tests/v17_20260630_titlebar_controls_check.js
++++ b/YesPlayMusic-src/YesPlayMusic-master/tests/v17_20260630_titlebar_controls_check.js
+@@ -26,13 +26,13 @@ for (const titlebar of [win, linux]) {
+   assert(
+     titlebar.includes('<svg viewBox="0 0 24 24"') &&
+       titlebar.includes('stroke: currentColor;') &&
+-      titlebar.includes('transform: translateY(-2px);') &&
++      titlebar.includes('transform: translateY(calc(-2px * var(--titlebar-control-scale)));') &&
+       titlebar.includes('background: transparent;') &&
+       titlebar.includes('box-shadow: none;') &&
+       titlebar.includes('rgba(255, 92, 92, 0.98)') &&
+-      titlebar.includes('top: 8px;') &&
++      titlebar.includes('top: calc(8px * var(--titlebar-control-scale));') &&
+       titlebar.includes('right: 14px;') &&
+-      titlebar.includes('height: 28px;') &&
++      titlebar.includes('height: calc(28px * var(--titlebar-control-scale));') &&
+       titlebar.includes('-webkit-app-region: no-drag;'),
+     'titlebar buttons must use bare SVG hover feedback'
+   );
+@@ -46,8 +46,11 @@ for (const titlebar of [win, linux]) {
+ 
+ assert(
+   app.includes("import Win32Titlebar from './components/Win32Titlebar.vue';") &&
+-    app.includes('<div class="window-drag-bar" aria-hidden="true"></div>') &&
++    app.includes('class="window-drag-bar"') &&
++    app.includes('v-show="showNavbar && showWin32Titlebar"') &&
++    app.includes('#app.compact-navbar .window-drag-bar') &&
+     app.includes('height: 32px;') &&
++    app.includes('z-index: 230;') &&
+     app.includes('-webkit-app-region: drag;') &&
+     app.includes('<Win32Titlebar v-show="showNavbar && showWin32Titlebar" />') &&
+     app.includes("window.require('os').platform() === 'win32'"),
+@@ -70,9 +73,9 @@ assert(
+ );
+ 
+ assert(
+-  nav.includes('top: 32px;') &&
+-    nav.includes('z-index: 240;') &&
+-    nav.includes('background-color: transparent;') &&
++  nav.includes('top: 28px;') &&
++    nav.includes('z-index: 100;') &&
++    nav.includes('background: transparent;') &&
+     !nav.includes('background-color: var(--color-navbar-bg);') &&
+     !nav.includes('backdrop-filter: saturate(180%) blur(20px);') &&
+     !nav.includes('border-bottom: 1px solid rgba(255, 255, 255, 0.04);'),

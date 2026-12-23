@@ -389,6 +389,15 @@ export default {
       }
       this.$router.replace({ name: 'search', query: { q: nextKeyword } });
     },
+    normalizeSearchPayload(response) {
+      if (!response || typeof response !== 'object') return undefined;
+      return (
+        response.result ||
+        response.data?.result ||
+        response.data ||
+        response
+      );
+    },
     async search(type = 'all') {
       const typeTable = {
         all: 1018,
@@ -404,7 +413,7 @@ export default {
           type: typeTable[type],
           limit: 16,
         });
-        return { result: result.result, type };
+        return { result: this.normalizeSearchPayload(result), type };
       } catch (error) {
         const message =
           error?.response?.data?.msg ||
@@ -472,7 +481,7 @@ export default {
       if (trackIDs.length === 0) return;
       const result = await getTrackDetail(trackIDs.join(','));
       if (session !== this.searchSession) return;
-      this.tracks = result.songs;
+      this.tracks = result?.songs || [];
     },
   },
 };
@@ -495,26 +504,38 @@ export default {
 }
 
 .search-field {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   padding: 0 18px;
-  border-radius: 999px;
-  background: rgba(20, 22, 28, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--motion-dur-hover, 130ms) ease,
+    box-shadow var(--motion-dur-hover, 130ms) ease;
+
+  &:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-bg), var(--shadow-md);
+  }
 }
 
 .search-field .svg-icon {
+  position: relative;
+  z-index: 1;
   width: 18px;
   height: 18px;
-  opacity: 0.58;
+  color: var(--color-secondary);
   flex: none;
 }
 
 .search-field input {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   margin-left: 12px;
@@ -522,76 +543,86 @@ export default {
   outline: 0;
   background: transparent;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 520;
 }
 
 .search-field input::placeholder {
-  color: rgba(255, 255, 255, 0.36);
+  color: var(--color-secondary);
+  opacity: 0.85;
 }
 
 .suggestion-panel {
   position: absolute;
-  top: calc(100% + 12px);
+  top: calc(100% + 10px);
   left: 0;
   right: 0;
   z-index: 20;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  padding: 16px 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-lg);
 }
 
 .suggestion-group + .suggestion-group {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .suggestion-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.72);
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 660;
+  color: var(--color-secondary);
 }
 
 .suggestion-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .suggestion-tag {
-  height: 34px;
-  padding: 0 14px;
-  border: 0;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--color-border-hairline);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.9);
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
   font-size: 13px;
+  font-weight: 540;
   cursor: pointer;
+  transition: background var(--motion-dur-hover, 130ms) ease,
+    border-color var(--motion-dur-hover, 130ms) ease;
 }
 
 .suggestion-tag:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-subtle);
 }
 
 .suggestion-tag-hot {
-  background: rgba(66, 133, 244, 0.14);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  border-color: transparent;
 }
 
 .suggestion-tag-suggest {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-surface-subtle);
 }
 
 .ghost-button {
   border: 0;
   background: transparent;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--color-secondary);
   font-size: 12px;
   cursor: pointer;
+  &:hover {
+    color: var(--color-primary);
+  }
 }
 
 .fade-slide-enter-active,

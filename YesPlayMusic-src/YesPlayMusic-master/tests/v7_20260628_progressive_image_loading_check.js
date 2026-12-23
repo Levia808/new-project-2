@@ -22,14 +22,14 @@ assert(
   !app.includes('global-loading-indicator') &&
     !app.includes('global-loading-fade') &&
     !app.includes('globalLoadingSlide') &&
-    !main.includes("@/assets/css/nprogress.css") &&
+    !main.includes('@/assets/css/nprogress.css') &&
     main.includes("['start', 'done', 'inc', 'set'].forEach") &&
     main.includes('NProgress[method] = () => NProgress'),
   'Visible global loading bars must be removed and NProgress must be disabled so content layout can appear first'
 );
 
 assert(
-  progressiveImage.includes('name: \'ProgressiveImage\'') &&
+  progressiveImage.includes("name: 'ProgressiveImage'") &&
     progressiveImage.includes(':class="{') &&
     progressiveImage.includes('is-loaded') &&
     progressiveImage.includes('previewSrc') &&
@@ -49,14 +49,25 @@ assert(
     progressiveImage.includes('isSquareLoaderVariant') &&
     progressiveImage.includes('mosaicRevealPreset') &&
     progressiveImage.includes('progressive-image__mosaic') &&
+    progressiveImage.includes('showMosaicLoader()') &&
+    progressiveImage.includes('mosaicRevealComplete') &&
+    progressiveImage.includes('HIGH_RES_CLEAR_DURATION') &&
+    progressiveImage.includes('HIGH_RES_CLEAR_FALLBACK_DELAY') &&
+    progressiveImage.includes('scheduleMosaicRevealComplete()') &&
+    progressiveImage.includes('@transitionend="handleImageTransitionEnd"') &&
+    progressiveImage.includes("event.propertyName !== 'filter'") &&
     progressiveImage.includes('progressiveMosaicWaiting') &&
     progressiveImage.includes('infinite') &&
-    progressiveImage.includes('progressiveMosaicClear') &&
+    !/<span[\s\S]*class="progressive-image__mosaic"[\s\S]*!loaded/.test(
+      progressiveImage
+    ) &&
+    progressiveImage.includes('!this.errored') &&
+    !progressiveImage.includes('progressiveMosaicClear') &&
     progressiveImage.includes('transition:') &&
     progressiveImage.includes('cubic-bezier(0.22, 0.9, 0.25, 1)') &&
     !progressiveImage.includes('progressive-image__fx') &&
     !progressiveImage.includes('background-size: 12px 12px'),
-  'ProgressiveImage must reserve layout and use a low-resolution pixelated image that clears into the high-resolution image, not a grid placeholder'
+  'ProgressiveImage must reserve layout and keep animating its low-resolution mosaic until the high-resolution image has finished clearing from blur'
 );
 
 assert(
@@ -69,7 +80,9 @@ assert(
 );
 
 assert(
-  cover.includes("import ProgressiveImage from '@/components/ProgressiveImage.vue'") &&
+  cover.includes(
+    "import ProgressiveImage from '@/components/ProgressiveImage.vue'"
+  ) &&
     cover.includes('components: { ProgressiveImage }') &&
     /<ProgressiveImage[\s\S]*?:src="imageUrl"/.test(cover) &&
     !cover.includes('<img :src="imageUrl"'),
@@ -77,7 +90,9 @@ assert(
 );
 
 assert(
-  trackListItem.includes("import ProgressiveImage from '@/components/ProgressiveImage.vue'") &&
+  trackListItem.includes(
+    "import ProgressiveImage from '@/components/ProgressiveImage.vue'"
+  ) &&
     trackListItem.includes('ProgressiveImage') &&
     trackListItem.includes('class="track-cover"') &&
     trackListItem.includes('@click.native="goToAlbum"') &&

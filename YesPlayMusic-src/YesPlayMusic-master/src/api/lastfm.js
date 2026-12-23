@@ -22,10 +22,10 @@ const sign = params => {
 };
 
 export function auth() {
-  const url = process.env.IS_ELECTRON
-    ? `https://www.last.fm/api/auth/?api_key=${apiKey}&cb=${baseUrl}/#/lastfm/callback`
-    : `https://www.last.fm/api/auth/?api_key=${apiKey}&cb=${baseUrl}/lastfm/callback`;
-  window.open(url);
+  const callback = `${baseUrl}${process.env.IS_ELECTRON ? '/#' : ''}/lastfm/callback`;
+  const login = new URL('https://www.last.fm/api/auth/');
+  login.search = new URLSearchParams({ api_key: apiKey, cb: callback });
+  window.open(login.href);
 }
 
 export function authGetSession(token) {

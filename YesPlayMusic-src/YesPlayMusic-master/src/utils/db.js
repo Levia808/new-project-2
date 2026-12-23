@@ -1,7 +1,7 @@
-import axios from 'axios';
 import Dexie from 'dexie';
 import store from '@/store';
-// import pkg from "../../package.json";
+import { audioCacheLimit, createAudioCache } from './audioCache';
+import { migrateLegacyCache } from './cacheMigration.cjs';
 
 const db = new Dexie('yesplaymusic');
 
@@ -28,148 +28,125 @@ db.version(1).stores({
   trackSources: '&id',
 });
 
-let tracksCacheBytes = 0;
+const audioCache = createAudioCache();
+const cacheJobs = new Map();
+const MAX_CACHE_ITEM_BYTES = 128 * 1024 * 1024;
+let clearing;
+let legacyCacheMigration;
 
-// 等待 settings 可用
-async function waitForSettingsReady(timeoutMs = 5000) {
-  const interval = 100;
-  const maxTries = Math.ceil(timeoutMs / interval);
-  let tries = 0;
-  while (
-    (store.state == null ||
-      store.state.settings == null ||
-      store.state.settings.cacheLimit === undefined) &&
-    tries < maxTries
-  ) {
-    await new Promise(resolve => setTimeout(resolve, interval));
-    tries++;
+async function readCacheBlob(url, controller, limit) {
+  const response = await fetch(url, { signal: controller.signal });
+  if (!response.ok || response.status !== 200 || !response.body) return null;
+  if (Number(response.headers.get('Content-Length')) > limit) {
+    controller.abort();
+    return null;
   }
-  return store.state && store.state.settings;
-}
-
-// 初始化现有缓存总大小，确保应用启动时能正确判断并清理超限缓存
-async function initTracksCacheBytes() {
-  if (!process.env.IS_ELECTRON) return;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let bytes = 0;
   try {
-    await waitForSettingsReady();
-    const all = await db.trackSources.toArray();
-    tracksCacheBytes = all.reduce(
-      (sum, t) => sum + (t?.source?.byteLength || 0),
-      0
-    );
-    console.debug(
-      '[debug][db.js] initTracksCacheBytes, total bytes:',
-      tracksCacheBytes
-    );
-    deleteExcessCache();
-  } catch (err) {
-    console.debug('[debug][db.js] initTracksCacheBytes failed', err);
-  }
-}
-
-// 模块加载时触发初始化
-initTracksCacheBytes();
-
-async function deleteExcessCache() {
-  if (
-    store.state.settings.cacheLimit === false ||
-    tracksCacheBytes < store.state.settings.cacheLimit * Math.pow(1024, 2)
-  ) {
-    return;
-  }
-  try {
-    const delCache = await db.trackSources.orderBy('createTime').first();
-    await db.trackSources.delete(delCache.id);
-    tracksCacheBytes -= delCache.source.byteLength;
-    console.debug(
-      `[debug][db.js] deleteExcessCacheSucces, track: ${delCache.name}, size: ${delCache.source.byteLength}, cacheSize:${tracksCacheBytes}`
-    );
-    deleteExcessCache();
-  } catch (error) {
-    console.debug('[debug][db.js] deleteExcessCacheFailed', error);
-  }
-}
-
-export function cacheTrackSource(trackInfo, url, bitRate, from = 'netease') {
-  if (!process.env.IS_ELECTRON) return;
-  const name = trackInfo.name;
-  const artist =
-    (trackInfo.ar && trackInfo.ar[0]?.name) ||
-    (trackInfo.artists && trackInfo.artists[0]?.name) ||
-    'Unknown';
-  let cover = trackInfo.al.picUrl;
-  if (cover.slice(0, 5) !== 'https') {
-    cover = 'https' + cover.slice(4);
-  }
-  axios.get(`${cover}?param=512y512`);
-  axios.get(`${cover}?param=224y224`);
-  axios.get(`${cover}?param=1024y1024`);
-  return axios
-    .get(url, {
-      responseType: 'arraybuffer',
-    })
-    .then(response => {
-      db.trackSources.put({
-        id: trackInfo.id,
-        source: response.data,
-        bitRate,
-        from,
-        name,
-        artist,
-        createTime: new Date().getTime(),
-      });
-      console.debug(`[debug][db.js] cached track 👉 ${name} by ${artist}`);
-      tracksCacheBytes += response.data.byteLength;
-      deleteExcessCache();
-      return { trackID: trackInfo.id, source: response.data, bitRate };
-    });
-}
-
-export function getTrackSource(id) {
-  return db.trackSources.get(Number(id)).then(track => {
-    if (!track) return null;
-    console.debug(
-      `[debug][db.js] get track from cache 👉 ${track.name} by ${track.artist}`
-    );
-    return track;
-  });
-}
-
-export function cacheTrackDetail(track, privileges) {
-  db.trackDetail.put({
-    id: track.id,
-    detail: track,
-    privileges: privileges,
-    updateTime: new Date().getTime(),
-  });
-}
-
-export function getTrackDetailFromCache(ids) {
-  return db.trackDetail
-    .filter(track => {
-      return ids.includes(String(track.id));
-    })
-    .toArray()
-    .then(tracks => {
-      const result = { songs: [], privileges: [] };
-      ids.map(id => {
-        const one = tracks.find(t => String(t.id) === id);
-        result.songs.push(one?.detail);
-        result.privileges.push(one?.privileges);
-      });
-      if (result.songs.includes(undefined)) {
-        return undefined;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return null;
       }
-      return result;
-    });
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new Blob(chunks, { type: response.headers.get('Content-Type') || '' });
 }
 
-export function cacheLyric(id, lyrics) {
-  db.lyric.put({
-    id,
-    lyrics,
-    updateTime: new Date().getTime(),
+export function cacheTrackSource(track, url, bitRate, from = 'netease') {
+  if (!process.env.IS_ELECTRON || clearing) return;
+  const id = Number(track.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  if (cacheJobs.has(id)) return cacheJobs.get(id).task;
+  if (cacheJobs.size >= 2) return;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  const task = (async () => {
+    if ((await audioCache.has(id)) || (await db.trackSources.where('id').equals(id).count())) return;
+    if (controller.signal.aborted) return;
+    const limit = audioCacheLimit(store.state.settings.cacheLimit);
+    const source = await readCacheBlob(url, controller, Math.min(limit, MAX_CACHE_ITEM_BYTES));
+    if (source && !controller.signal.aborted) {
+      await audioCache.put({ id, name: track.name, bitRate, from }, source,
+        audioCacheLimit(store.state.settings.cacheLimit));
+    }
+  })().catch(error => {
+    if (!controller.signal.aborted) console.warn('Audio cache write failed:', error.name);
+  }).finally(() => {
+    clearTimeout(timeout);
+    cacheJobs.delete(id);
   });
+  cacheJobs.set(id, { controller, task });
+  return task;
+}
+
+export async function getTrackSource(id) {
+  if (!process.env.IS_ELECTRON || clearing) return null;
+  try {
+    return (await audioCache.get(Number(id))) ?? (await db.trackSources.get(Number(id))) ?? null;
+  } catch (error) {
+    // A cache failure must not prevent the normal network playback path.
+    console.warn('Audio cache read failed:', error.name);
+    return null;
+  }
+}
+
+export function migrateLegacyAudioCache(limit = store.state.settings.cacheLimit) {
+  if (!process.env.IS_ELECTRON || clearing) return Promise.resolve(null);
+  if (legacyCacheMigration) return legacyCacheMigration;
+
+  legacyCacheMigration = migrateLegacyCache({
+    legacyTable: db.trackSources,
+    audioCache,
+    cacheJobs,
+    getLimit: () => audioCacheLimit(store.state.settings.cacheLimit),
+    shouldStop: () => Boolean(clearing),
+  }).finally(() => {
+    legacyCacheMigration = null;
+  });
+  return legacyCacheMigration;
+}
+
+export function trimAudioCache(limit) {
+  return audioCache.trim(audioCacheLimit(limit));
+}
+function writeMetadata(table, records, limit) {
+  return db.transaction('rw', table, async () => {
+    await table.bulkPut(records);
+    const excess = (await table.count()) - limit;
+    if (excess > 0) {
+      const expiredIds = await table.orderBy('updateTime').limit(excess).primaryKeys();
+      await table.bulkDelete(expiredIds);
+    }
+  }).catch(error => console.warn('Metadata cache write failed:', error.name));
+}
+
+export function cacheTrackDetails(tracks, privileges) {
+  const byId = new Map(privileges.map(item => [item.id, item]));
+  const updateTime = Date.now();
+  return writeMetadata(db.trackDetail, tracks.map(track => ({
+    id: Number(track.id), detail: track, privileges: byId.get(track.id), updateTime,
+  })), 12000);
+}
+
+export async function getTrackDetailFromCache(ids) {
+  const tracks = await db.trackDetail.bulkGet(ids.map(Number));
+  if (tracks.some(track => !track)) return undefined;
+  return {
+    songs: tracks.map(track => track.detail),
+    privileges: tracks.map(track => track.privileges),
+  };
+}
+export function cacheLyric(id, lyrics) {
+  return writeMetadata(db.lyric, [{ id: Number(id), lyrics, updateTime: Date.now() }], 2000);
 }
 
 export function getLyricFromCache(id) {
@@ -180,11 +157,7 @@ export function getLyricFromCache(id) {
 }
 
 export function cacheAlbum(id, album) {
-  db.album.put({
-    id: Number(id),
-    album,
-    updateTime: new Date().getTime(),
-  });
+  return writeMetadata(db.album, [{ id: Number(id), album, updateTime: Date.now() }], 2000);
 }
 
 export function getAlbumFromCache(id) {
@@ -194,30 +167,29 @@ export function getAlbumFromCache(id) {
   });
 }
 
-export function countDBSize() {
-  const trackSizes = [];
-  return db.trackSources
-    .each(track => {
-      trackSizes.push(track.source.byteLength);
-    })
-    .then(() => {
-      const res = {
-        bytes: trackSizes.reduce((s1, s2) => s1 + s2, 0),
-        length: trackSizes.length,
-      };
-      tracksCacheBytes = res.bytes;
-      console.debug(
-        `[debug][db.js] load tracksCacheBytes: ${tracksCacheBytes}`
-      );
-      return res;
-    });
+export async function countDBSize() {
+  const { bytes, length } = await audioCache.stats();
+  let legacyBytes = 0;
+  let legacyLength = 0;
+  // The old format has no size metadata. Only an explicit cache view scans its records.
+  await db.trackSources.each(track => {
+    legacyBytes += track.source?.byteLength ?? track.source?.size ?? 0;
+    legacyLength++;
+  });
+  return { bytes: bytes + legacyBytes, length: length + legacyLength };
 }
 
 export function clearDB() {
-  return new Promise(resolve => {
-    db.tables.forEach(function (table) {
-      table.clear();
-    });
-    resolve();
-  });
+  if (clearing) return clearing;
+  const pending = Array.from(cacheJobs.values());
+  for (const job of pending) job.controller.abort();
+  const pendingMigration = legacyCacheMigration;
+  clearing = Promise.all(pending.map(job => job.task))
+    .then(() => pendingMigration)
+    .then(() => Promise.all([
+      audioCache.clear(),
+      db.transaction('rw', db.tables, () => Promise.all(db.tables.map(table => table.clear()))),
+    ]))
+    .finally(() => { clearing = null; });
+  return clearing;
 }

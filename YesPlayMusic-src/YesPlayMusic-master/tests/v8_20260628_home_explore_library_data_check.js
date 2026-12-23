@@ -102,35 +102,61 @@ for (const pathLiteral of [
 }
 
 assert(
-  libraryView.includes('isLooseLoggedIn') &&
-    libraryView.includes("from '@/utils/auth';"),
-  'library view must use loose login so migrated login can show library data'
-);
-assert(
   libraryView.includes('library-unavailable') &&
     libraryView.includes('音乐库暂不可用') &&
-    libraryView.includes('会员解析和下载功能可继续使用') &&
+    libraryView.includes('会员解析和下载功能仍可继续使用') &&
     libraryView.includes('hasLibraryProfile()'),
   'library view must show an explicit fallback when only parse/download cookie state is available'
 );
-assert(
-  libraryView.includes('const ensureUserProfile = this.data.user?.userId') &&
-    libraryView.includes("this.$store.dispatch('fetchUserProfile')") &&
-    libraryView.includes('if (!this.data.user?.userId)') &&
-    libraryView.indexOf("this.$store.dispatch('fetchUserProfile')") <
-      libraryView.indexOf("dispatch('fetchLikedPlaylist')"),
-  'library view must restore the migrated login profile before loading user library data'
-);
-assert(
-  libraryView.includes(".dispatch('fetchLikedPlaylist')") &&
-    libraryView.includes(
-      ".then(() => this.$store.dispatch('fetchLikedSongsWithDetails'))"
-    ) &&
-    libraryView.includes('if (!this.data.user?.userId)') &&
-    libraryView.includes('this.clearLibraryData();') &&
-    libraryView.includes('.finally(() => {'),
-  'library view must load playlists before liked song details when userId exists and always finish loading'
-);
+
+// Exercise the actual view methods: entitlement-only state is not a library identity.
+const babel = require('@babel/core');
+const compiler = require('vue-template-compiler');
+const script = compiler.parseComponent(libraryView).script.content;
+const ast = babel.parseSync(script, { configFile: false, babelrc: false });
+const component = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration').declaration;
+const methods = component.properties.find(node => node.key.name === 'methods').value.properties;
+const readViewMethod = name => {
+  const node = methods.find(prop => prop.key?.name === name);
+  return require('node:vm').runInNewContext(`({${script.slice(node.start, node.end)}}).${name}`);
+};
+
+async function checkLibraryReadContract() {
+  async function load(user, restoredUser, failPlaylists = false) {
+    const calls = [];
+    const view = {
+      data: { user },
+      loadData: readViewMethod('loadData'),
+      loadLibraryBackgroundData: readViewMethod('loadLibraryBackgroundData'),
+      restoreNeteaseUrlProfile: async () => {
+        calls.push('restore');
+        if (restoredUser) view.data.user = restoredUser;
+      },
+      $store: { async dispatch(action) {
+        calls.push(action);
+        if (failPlaylists && action === 'fetchLikedPlaylist') throw new Error('fixture failure');
+      } },
+      finishInitialLibraryLoad: () => calls.push('finished'),
+      showToast: () => calls.push('error'),
+    };
+    const pending = view.loadData();
+    assert(pending === view.loadData(), 'library must coalesce concurrent loads');
+    await pending;
+    assert(view.libraryDataPromise === null && calls.at(-1) === 'finished', 'all paths must leave loading');
+    return { calls, view };
+  }
+  const restored = await load({}, { userId: 123 });
+  const { calls } = restored;
+  assert(calls[0] === 'restore' && calls[1] === 'fetchUserProfile' &&
+    calls.indexOf('fetchLikedPlaylist') > 1 && calls.indexOf('fetchLikedSongsWithDetails') > calls.indexOf('fetchLikedPlaylist') &&
+    restored.view.libraryDataLoaded, 'migrated account must restore its profile before loading playlist and details');
+  const absent = await load({}, null);
+  assert(!absent.calls.includes('fetchLikedPlaylist') && !absent.view.libraryDataLoaded,
+    'authorization for parsing or downloads alone must not load a library; a later login can retry');
+  const failed = await load({ userId: 123 }, null, true);
+  assert(failed.calls.includes('error') && !failed.calls.includes('fetchLikedSongsWithDetails') && !failed.view.libraryDataLoaded,
+    'playlist failure must report an error, never fetch details and leave the view retryable');
+}
 
 for (const actionName of [
   'fetchLikedSongs',
@@ -159,10 +185,15 @@ assert(
   actions.includes(
     "commit('updateLikedXXX', { name: 'songsWithDetails', data: [] });"
   ) &&
-    /\.catch\(\(\) => \{\s+commit\('updateLikedXXX', \{ name: 'songsWithDetails', data: \[\] \}\);\s+\}\);/m.test(
-      actions
-    ),
+    actions.includes('resetLikedSongDetails(commit);') &&
+    actions.includes("commit('updateLikedXXX', { name: 'songsWithDetailsFinished', data: true })") &&
+    actions.includes("commit('updateLikedXXX', { name: 'songsWithDetailsLoading', data: false })"),
   'liked song detail loading must not leave the library page stuck on failure'
 );
 
-console.log('Home, explore, and library data contract check passed.');
+checkLibraryReadContract().then(() => {
+  console.log('Home, explore, and library data contract check passed.');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

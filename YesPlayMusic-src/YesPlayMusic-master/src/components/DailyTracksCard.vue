@@ -1,6 +1,13 @@
 <template>
   <div class="daily-recommend-card" @click="goToDailyTracks">
-    <img :src="coverUrl" loading="lazy" />
+    <img
+      :key="coverUrl"
+      :src="coverUrl"
+      loading="lazy"
+      @load="useAnimation = true"
+      @error="useAnimation = false"
+      :class="{ moving: useAnimation }"
+    />
     <div class="container">
       <div class="title-box">
         <div class="title">
@@ -43,6 +50,11 @@ export default {
       }?param=1024y1024`;
     },
   },
+  watch: {
+    coverUrl() {
+      this.useAnimation = false;
+    },
+  },
   created() {
     if (this.dailyTracks.length === 0) this.loadDailyTracks();
   },
@@ -79,12 +91,20 @@ export default {
 
 <style lang="scss" scoped>
 .daily-recommend-card {
-  border-radius: 1rem;
+  border-radius: var(--radius-lg, 16px);
+  border: 1px solid var(--color-border-hairline);
+  box-shadow: var(--shadow-sm);
   height: 198px;
   cursor: pointer;
   position: relative;
   overflow: hidden;
   z-index: 1;
+  transition: transform var(--motion-dur-layout, 360ms) var(--motion-ease-enter),
+    box-shadow var(--motion-dur-layout, 360ms) var(--motion-ease-enter);
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
 }
 
 img {
@@ -92,34 +112,41 @@ img {
   top: 0;
   left: 0;
   width: 100%;
-  animation: move 38s infinite;
-  animation-direction: alternate;
   z-index: -1;
 }
 
+img.moving {
+  animation: move 38s infinite;
+  animation-direction: alternate;
+}
+
 .container {
-  background: linear-gradient(to left, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.28));
+  background: linear-gradient(
+    to left,
+    rgba(20, 19, 26, 0.08),
+    rgba(20, 19, 26, 0.44)
+  );
   height: 198px;
-  width: 50%;
+  width: 55%;
   display: flex;
   align-items: center;
-  border-radius: 0.94rem;
+  border-radius: var(--radius-lg, 16px);
 }
 
 .title-box {
   height: 148px;
   width: 148px;
-  color: white;
+  color: #ffffff;
   display: flex;
   justify-content: center;
   align-items: center;
-  margin-left: 25px;
+  margin-left: 24px;
   user-select: none;
   .title {
     height: 100%;
     width: 100%;
-    font-weight: 600;
-    font-size: 64px;
+    font-weight: 700;
+    font-size: 58px;
     line-height: 48px;
     opacity: 0.96;
     display: grid;
@@ -130,31 +157,36 @@ img {
 }
 
 .play-button {
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: white;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #252630;
   position: absolute;
-  right: 1.6rem;
-  bottom: 1.4rem;
-  background: rgba(255, 255, 255, 0.14);
+  right: 20px;
+  bottom: 20px;
+  background: rgba(255, 255, 255, 0.92);
   border-radius: 50%;
-  margin-bottom: 2px;
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 44px;
-  width: 44px;
-  transition: 0.2s;
+  height: 42px;
+  width: 42px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  transition: transform var(--motion-dur-hover, 130ms) ease,
+    background var(--motion-dur-hover, 130ms) ease,
+    color var(--motion-dur-hover, 130ms) ease;
   cursor: default;
 
   .svg-icon {
-    margin-left: 4px;
+    margin-left: 3px;
     height: 16px;
     width: 16px;
   }
 
   &:hover {
-    background: rgba(255, 255, 255, 0.44);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+    transform: scale(1.06);
   }
   &:active {
     transform: scale(0.94);

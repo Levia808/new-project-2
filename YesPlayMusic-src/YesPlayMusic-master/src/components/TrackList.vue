@@ -704,8 +704,8 @@ export default {
 
 .quality-menu-arrow {
   margin-left: auto;
-  color: rgba(201, 209, 217, 0.58);
-  font-size: 18px;
+  color: var(--color-secondary);
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -713,15 +713,18 @@ export default {
   position: fixed;
   overflow: visible;
   padding: 6px;
-  border: 1px solid rgba(125, 133, 144, 0.16);
-  border-radius: 8px;
-  background: #0d1117;
-  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-md, 12px);
+  background: var(--color-navbar-bg);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--shadow-lg);
   opacity: 0;
   pointer-events: none;
   transform: translateY(-4px) scale(0.98);
   transform-origin: top center;
-  transition: opacity 160ms ease-out, transform 160ms ease-out;
+  transition: opacity var(--motion-dur-icon, 160ms) var(--motion-ease-enter),
+    transform var(--motion-dur-icon, 160ms) var(--motion-ease-enter);
   z-index: 1001;
 
   &::before {
@@ -739,48 +742,29 @@ export default {
   position: relative;
   width: 100%;
   border: 0;
-  border-radius: 6px;
-  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  padding: 8px 11px;
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 8px;
   background: transparent;
-  color: #ffffff;
+  color: var(--color-text);
   text-align: left;
   cursor: default;
-  transition: background 180ms ease, transform 220ms ease;
+  transition: background var(--motion-dur-hover, 130ms) ease;
 
   &:hover,
   &:focus {
-    background: #21262c;
+    background: var(--color-surface-subtle);
     outline: none;
-    transform: translateX(2px);
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 5px;
-    bottom: 5px;
-    left: -6px;
-    width: 4px;
-    border-radius: 5px;
-    background: #2f81f7;
-    opacity: 0;
-    transition: opacity 180ms ease;
-  }
-
-  &:hover::before,
-  &:focus::before {
-    opacity: 1;
   }
 }
 
 .quality-download-name {
   min-width: 0;
   flex: 1;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   overflow: hidden;
@@ -791,7 +775,7 @@ export default {
 .quality-download-meta {
   flex: 0 0 auto;
   max-width: 74px;
-  color: #7d8590;
+  color: var(--color-secondary);
   font-size: 12px;
   line-height: 1;
   overflow: hidden;
@@ -801,19 +785,19 @@ export default {
 
 .quality-submenu-state,
 .quality-submenu-hint {
-  padding: 9px 10px;
-  color: #7d8590;
+  padding: 8px 10px;
+  color: var(--color-secondary);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .quality-submenu-state.error {
-  color: #ff9b9b;
+  color: var(--color-danger, #E04856);
 }
 
 .quality-submenu-hint {
   margin-top: 4px;
-  border-top: 1px solid rgba(125, 133, 144, 0.14);
+  border-top: 1px solid var(--color-border-hairline);
 }
 
 .track-list-virtual {

@@ -387,34 +387,36 @@ export default {
 .artist-info {
   display: flex;
   align-items: center;
-  margin-bottom: 26px;
+  margin-bottom: 28px;
   color: var(--color-text);
   .artist-avatar {
-    height: 248px;
-    width: 248px;
+    height: 224px;
+    width: 224px;
     border-radius: 50%;
-    margin-right: 56px;
-    box-shadow: rgba(0, 0, 0, 0.2) 0px 12px 16px -8px;
+    margin-right: 48px;
+    border: 1px solid var(--color-border-hairline);
+    box-shadow: var(--shadow-md);
   }
   .name {
-    font-size: 56px;
-    font-weight: 700;
+    font-size: 40px;
+    font-weight: 740;
+    letter-spacing: -0.025em;
   }
 
   .artist {
-    font-size: 18px;
-    opacity: 0.88;
-    margin-top: 24px;
+    font-size: 15px;
+    color: var(--color-secondary);
+    margin-top: 8px;
   }
 
   .statistics {
-    font-size: 14px;
-    opacity: 0.68;
-    margin-top: 2px;
+    font-size: 13px;
+    color: var(--color-secondary);
+    margin-top: 4px;
   }
 
   .buttons {
-    margin-top: 26px;
+    margin-top: 22px;
     display: flex;
     .shuffle {
       padding: 8px 11px;
@@ -426,9 +428,10 @@ export default {
 
   .description {
     user-select: none;
-    font-size: 14px;
-    opacity: 0.68;
-    margin-top: 24px;
+    font-size: 13px;
+    color: var(--color-secondary);
+    line-height: 1.55;
+    margin-top: 18px;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -436,8 +439,8 @@ export default {
     cursor: pointer;
     white-space: pre-line;
     &:hover {
-      transition: opacity 0.3s;
-      opacity: 0.88;
+      transition: color var(--motion-dur-hover, 130ms) ease;
+      color: var(--color-text);
     }
   }
 }

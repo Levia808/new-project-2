@@ -155,11 +155,11 @@ export default {
 .item {
   color: var(--color-text);
   .text {
-    margin-top: 8px;
+    margin-top: 10px;
     .title {
-      font-size: 16px;
-      font-weight: 600;
-      line-height: 20px;
+      font-size: 15px;
+      font-weight: 620;
+      line-height: 1.35;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -167,9 +167,10 @@ export default {
       word-break: break-all;
     }
     .info {
+      margin-top: 3px;
       font-size: 12px;
-      opacity: 0.68;
-      line-height: 18px;
+      color: var(--color-secondary);
+      line-height: 1.4;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;

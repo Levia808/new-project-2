@@ -1,0 +1,108 @@
+.el-slider {
+  --el-slider-height: 2px;
+  --el-slider-main-bg-color: #335eea;
+  --el-slider-runway-bg-color: rgba(128, 128, 128, 0.18);
+  --el-slider-button-size: 12px;
+  --el-slider-button-wrapper-size: 24px;
+  --el-slider-button-wrapper-offset: -11px;
+  height: 12px;
+}
+
+.el-slider__runway,
+.el-slider__bar {
+  border-radius: 15px;
+}
+
+.el-slider__button {
+  border: 0;
+  background-color: #fff;
+  box-shadow: 0.5px 0.5px 2px 1px rgba(0, 0, 0, 0.12);
+  visibility: hidden;
+}
+
+.el-slider:hover .el-slider__button,
+.el-slider:active .el-slider__button,
+.el-slider__button-wrapper.dragging .el-slider__button {
+  visibility: visible;
+}
+
+.volume-control .el-slider {
+  --el-slider-main-bg-color: var(--color-text);
+}
+
+.volume-control .el-slider__bar {
+  opacity: 0.8;
+}
+
+.volume-control:hover .el-slider {
+  --el-slider-main-bg-color: #335eea;
+}
+
+.nyancat .el-slider__runway {
+  border-radius: 0;
+}
+
+.nyancat .el-slider__bar {
+  border-radius: 0;
+  background: linear-gradient(
+    to bottom,
+    #f00 0%,
+    #f90 17%,
+    #ff0 33%,
+    #3f0 50%,
+    #09f 67%,
+    #63f 83%
+  );
+}
+
+.nyancat .el-slider__button-wrapper {
+  width: 36px;
+  height: 36px;
+  top: -17px;
+}
+
+.nyancat .el-slider__button {
+  background: url('../../../public/img/logos/nyancat.gif') center / 36px no-repeat;
+  width: 36px;
+  height: 24px;
+  margin-top: -6px;
+  box-shadow: none;
+  border-radius: 0;
+  visibility: visible;
+}
+
+.nyancat-stop .el-slider__button {
+  background-image: url('../../../public/img/logos/nyancat-stop.png');
+  transition: 300ms;
+}
+
+.lyrics-page .el-slider {
+  --el-slider-height: 4px;
+  --el-slider-button-size: 12px;
+  --el-slider-button-wrapper-size: 24px;
+  --el-slider-button-wrapper-offset: -10px;
+}
+
+.lyrics-page .el-slider__runway {
+  border-radius: 2px;
+  opacity: 0.88;
+}
+
+.lyrics-page .el-slider__button {
+  background-color: #060606;
+  box-shadow: none;
+}
+
+body[data-theme='dark'] .lyrics-page .el-slider__bar,
+.lyrics-page[data-theme='dark'] .el-slider__bar {
+  background-color: #fff;
+}
+
+body[data-theme='dark'] .lyrics-page .el-slider__button,
+.lyrics-page[data-theme='dark'] .el-slider__button {
+  background-color: #fff;
+}
+
+.lyrics-page[data-theme='dark'] .el-slider__runway {
+  background-color: rgba(255, 255, 255, 0.18);
+}

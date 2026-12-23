@@ -1,0 +1,20 @@
+services:
+  installed-x11:
+    platform: linux/amd64
+    build:
+      context: ./test
+      dockerfile: linux-x11.Dockerfile
+      args:
+        UBUNTU_IMAGE: ${ARIA_UBUNTU_IMAGE:-ubuntu:24.04}
+    init: true
+    network_mode: none
+    shm_size: 512mb
+    volumes:
+      - type: bind
+        source: ${ARIA_ARTIFACT_DIR:-./artifacts}
+        target: /artifacts
+        read_only: true
+    environment:
+      ARIA_FORMAT: ${ARIA_FORMAT:-deb}
+      ARIA_ARTIFACT: ${ARIA_ARTIFACT:-}
+      ARIA_SHA256: ${ARIA_SHA256:-}

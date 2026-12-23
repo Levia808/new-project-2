@@ -1,4 +1,4 @@
-﻿"""网易云音乐API服务主程序
+"""网易云音乐API服务主程序
 
 提供网易云音乐相关API服务，包括：
 - 歌曲信息获取
@@ -10,6 +10,7 @@
 
 import logging
 import os
+import hmac
 import json
 import sys
 import socket
@@ -29,10 +30,11 @@ from io import BytesIO
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from qa_path_guard import confine_qa_path
 from threading import Event, Lock
 from typing import Dict, Any, Optional, Tuple, List
 from urllib.parse import quote, urlparse, parse_qs, unquote
-from flask import Flask, request, send_file, render_template, Response
+from flask import Flask, g, request, send_file, render_template, Response
 import requests
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -150,9 +152,16 @@ def quality_profiles() -> List[Dict[str, Any]]:
     return [quality_profile(level, index) for index, level in enumerate(VALID_QUALITY_LEVELS)]
 
 
+def runtime_root() -> Path:
+    """Return the writable runtime root. 打包部署在只读目录(如 /opt/Aria)时,
+    通过 RUNTIME_DIR 环境变量指向用户可写目录(如 ~/.config/aria/netease-url)."""
+    configured = os.getenv('RUNTIME_DIR', '').strip()
+    return Path(configured).expanduser() if configured else Path('.')
+
+
 def versioned_report_path(slug: str, version: str = 'v3') -> Path:
     timestamp = time.strftime('%Y%m%d_%H%M%S')
-    return Path('runtime/reports') / f'{version}_{timestamp}_{slug}.json'
+    return runtime_root() / 'runtime/reports' / f'{version}_{timestamp}_{slug}.json'
 
 
 def parse_fallback_song_ids(primary_song_id: int, raw_value: Any, maximum: int = 20) -> List[int]:
@@ -835,7 +844,11 @@ class MusicAPIService:
         if configured_downloads_dir:
             self.downloads_path = Path(configured_downloads_dir).expanduser()
             self.downloader.download_dir = self.downloads_path
+        self.downloads_path = confine_qa_path(self.downloads_path, 'downloads').resolve(strict=False)
+        self.downloader.download_dir = self.downloads_path
         self.downloads_path.mkdir(parents=True, exist_ok=True)
+        self.downloads_path = confine_qa_path(self.downloads_path, 'downloads')
+        self.downloader.download_dir = self.downloads_path
         self.downloader.download_dir.mkdir(parents=True, exist_ok=True)
         self._load_download_history()
 
@@ -1343,13 +1356,13 @@ class MusicAPIService:
         }
 
     def _member_config_path(self) -> Path:
-        return Path('runtime/config/member_config.json')
+        return runtime_root() / 'runtime/config/member_config.json'
 
     def _settings_config_path(self) -> Path:
-        return Path('runtime/config/settings_config.json')
+        return runtime_root() / 'runtime/config/settings_config.json'
 
     def _download_history_path(self) -> Path:
-        return Path('runtime/config/download_history.json')
+        return runtime_root() / 'runtime/config/download_history.json'
 
     def _load_settings_config(self) -> Dict[str, Any]:
         path = self._settings_config_path()
@@ -1419,8 +1432,9 @@ class MusicAPIService:
         raw = str(directory or '').strip()
         if not raw:
             raise ValueError('下载目录不能为空')
-        target = Path(raw).expanduser()
+        target = confine_qa_path(Path(raw).expanduser(), 'downloads')
         target.mkdir(parents=True, exist_ok=True)
+        target = confine_qa_path(target, 'downloads')
         if not target.is_dir():
             raise ValueError('下载目录不是有效文件夹')
         if not os.access(str(target), os.W_OK):
@@ -2039,6 +2053,13 @@ class MusicAPIService:
 # 创建Flask应用和服务实例
 config = APIConfig.from_env()
 app = Flask(__name__)
+# Standalone Python deployments keep their existing contract; desktop launches
+# always supply a fresh token and use the same-origin Electron gateway.
+aria_local_session = os.environ.pop('ARIA_LOCAL_SESSION', None)
+if aria_local_session is not None:
+    if not re.fullmatch(r'[0-9a-f]{64}', aria_local_session):
+        raise RuntimeError('Invalid Aria desktop session configuration')
+    app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 api_service = MusicAPIService(config)
 enhanced_netease = EnhancedNeteaseClient(config.enhanced_api_base_url, timeout=min(config.request_timeout, 4))
 APP_RUNTIME_VERSION = 'v40_20260627_homefeed_content_expand'
@@ -2047,6 +2068,15 @@ APP_RUNTIME_VERSION = 'v40_20260627_homefeed_content_expand'
 @app.before_request
 def before_request():
     """请求前处理"""
+    if aria_local_session is not None:
+        credential = request.headers.get('X-Aria-Local-Session', '')
+        if request.host != f'127.0.0.1:{config.port}':
+            return APIResponse.error('Invalid host', 400)
+        if ('Origin' in request.headers or len(credential) != 64 or
+                not credential.isascii() or not hmac.compare_digest(credential, aria_local_session)):
+            return APIResponse.error('Desktop session required', 403)
+        if request.content_length is not None and request.content_length > app.config['MAX_CONTENT_LENGTH']:
+            return APIResponse.error('Request body too large', 413)
     # 记录请求信息
     api_service.logger.info(
         f"{request.method} {request.path} - IP: {request.remote_addr} - "
@@ -2057,10 +2087,24 @@ def before_request():
 @app.after_request
 def after_request(response: Response) -> Response:
     """请求后处理 - 设置CORS头"""
-    response.headers.add('Access-Control-Allow-Origin', config.cors_origins)
-    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Netease-Cookie,X-Music-Cookie,X-Member-Cookie')
-    response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
-    response.headers.add('Access-Control-Max-Age', '3600')
+    if aria_local_session is None:
+        response.headers.add('Access-Control-Allow-Origin', config.cors_origins)
+        response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Netease-Cookie,X-Music-Cookie,X-Member-Cookie')
+        response.headers.add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
+        response.headers['Access-Control-Expose-Headers'] = 'X-YesPlay-Cookie'
+        response.headers.add('Access-Control-Max-Age', '3600')
+    yesplay_cookie = getattr(g, 'yesplay_cookie', '')
+    if yesplay_cookie:
+        response.headers['X-YesPlay-Cookie'] = yesplay_cookie
+        if response.is_json:
+            payload = response.get_json(silent=True)
+            if payload is not None:
+                response.set_data(json.dumps(
+                    _scrub_login_cookie_fields(payload),
+                    ensure_ascii=False,
+                    separators=(',', ':'),
+                ))
+                response.content_type = 'application/json'
     if request.path == '/' or response.content_type.startswith('text/html'):
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
         response.headers['Pragma'] = 'no-cache'
@@ -2069,6 +2113,25 @@ def after_request(response: Response) -> Response:
     # 记录响应信息
     api_service.logger.info(f"响应状态: {response.status_code}")
     return response
+
+
+def _scrub_login_cookie_fields(value: Any) -> Any:
+    """Remove the local Cookie bridge from JSON while keeping it in a response header."""
+    if isinstance(value, dict):
+        return {
+            key: _scrub_login_cookie_fields(item)
+            for key, item in value.items()
+            if key not in {'yesplay_cookie', 'yesPlayCookie'}
+        }
+    if isinstance(value, list):
+        return [_scrub_login_cookie_fields(item) for item in value]
+    return value
+
+
+def _set_yesplay_cookie_bridge(cookie: str) -> None:
+    """Expose a local Cookie bridge without putting its value in the JSON body."""
+    if cookie:
+        g.yesplay_cookie = str(cookie)
 
 
 @app.errorhandler(400)
@@ -3266,6 +3329,9 @@ def streaming_homefeed():
 @app.route('/health', methods=['GET'])
 def health_check():
     """健康检查API"""
+    if request.args.get('probe') == 'ready':
+        return APIResponse.success({'service': 'running'})
+
     try:
         # 检查 Cookie 状态：直接读 cookie.txt
         cookies = load_cookies()
@@ -3405,10 +3471,12 @@ def member_cookie_config():
                 'account_probe': verified_member_info.get('account_probe'),
                 'yesplay_cookie': api_service._yesplay_cookie_text(),
             }
+            _set_yesplay_cookie_bridge(response_data['yesplay_cookie'])
         else:
             response_data = api_service._member_account_info(probe_account)
             if response_data.get('cookie', {}).get('ready_for_parse'):
                 response_data['yesplay_cookie'] = api_service._yesplay_cookie_text()
+                _set_yesplay_cookie_bridge(response_data['yesplay_cookie'])
         verification_error = _attach_post_login_verification(data, response_data, "会员 Cookie 保存")
         if verification_error:
             return verification_error
@@ -3538,7 +3606,8 @@ def browser_member_cookie_login():
 
         cookie_snapshot = api_service._snapshot_member_cookie()
         try:
-            api_service._write_member_cookie(browser_cookies)
+            yesplay_cookie = api_service._write_member_cookie(browser_cookies)
+            _set_yesplay_cookie_bridge(yesplay_cookie)
         except ValueError as e:
             response, status = APIResponse.error(
                 f"浏览器登录成功但账号 Cookie 不完整: {e}",
@@ -3802,6 +3871,7 @@ def login_status_api():
         }
         if cookie_info.get('ready_for_parse'):
             response_data['yesplay_cookie'] = api_service._yesplay_cookie_text(cookies)
+            _set_yesplay_cookie_bridge(response_data['yesplay_cookie'])
         if not cookie_info.get('ready_for_parse'):
             return APIResponse.upstream_success(response_data, "未检测到可用于解析的登录态")
 
@@ -4445,11 +4515,13 @@ def create_qr_login():
         member_info = api_service._member_account_info(False)
         cookie_info = member_info.get('cookie') or {}
         if not force_login and cookie_info.get('ready_for_parse'):
+            yesplay_cookie = api_service._yesplay_cookie_text()
+            _set_yesplay_cookie_bridge(yesplay_cookie)
             return APIResponse.success({
                 'login_status': 'reused',
                 'reuse_existing_cookie': True,
                 'member': member_info,
-                'yesplay_cookie': api_service._yesplay_cookie_text(),
+                'yesplay_cookie': yesplay_cookie,
                 'expires_when': 'netease_cookie_invalid',
                 'message': '已复用本地网易云登录态，Cookie 失效前无需再次扫码',
             }, "已复用本地网易云登录态")
@@ -4555,6 +4627,7 @@ def qr_login_status():
             cookie_snapshot = api_service._snapshot_member_cookie()
             try:
                 yesplay_cookie = api_service._write_member_cookie(cookies)
+                _set_yesplay_cookie_bridge(yesplay_cookie)
             except ValueError as e:
                 response, status_code = APIResponse.error(
                     f"登录成功但账号 Cookie 不完整: {e}",
@@ -4637,7 +4710,8 @@ def wait_qr_login():
             if code == 803:
                 cookie_snapshot = api_service._snapshot_member_cookie()
                 try:
-                    api_service._write_member_cookie(cookies)
+                    yesplay_cookie = api_service._write_member_cookie(cookies)
+                    _set_yesplay_cookie_bridge(yesplay_cookie)
                 except ValueError as e:
                     response, status_code = APIResponse.error(
                         f"登录成功但账号 Cookie 不完整: {e}",

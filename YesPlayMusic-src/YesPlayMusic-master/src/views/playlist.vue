@@ -1,5 +1,17 @@
 <template>
-  <div v-show="show" class="playlist">
+  <div
+    v-show="show"
+    class="playlist"
+    :class="{
+      'playlist--special-background': isCoverlessSpecialPlaylist,
+      'playlist--custom-background': hasActivePlaylistBackground,
+    }"
+  >
+    <RadarBackgroundEffect
+      v-if="hasActivePlaylistBackground"
+      class="radar-page-background"
+      :variant="radarMaskVariant"
+    />
     <div
       v-if="specialPlaylistInfo === undefined && !isLikeSongsPage"
       class="playlist-info"
@@ -58,7 +70,7 @@
             :icon-button="true"
             :horizontal-padding="0"
             :color="playlist.subscribed ? 'blue' : 'grey'"
-            :text-color="playlist.subscribed ? '#335eea' : ''"
+            :text-color="playlist.subscribed ? 'var(--color-primary)' : ''"
             :background-color="
               playlist.subscribed ? 'var(--color-secondary-bg)' : ''
             "
@@ -97,11 +109,9 @@
       :class="[
         {
           'radar-hero-background':
-            specialPlaylistInfo.gradient === 'gradient-radar',
+            isCoverlessSpecialPlaylist,
         },
-        specialPlaylistInfo.gradient === 'gradient-radar'
-          ? radarMaskVariant
-          : '',
+        isCoverlessSpecialPlaylist ? radarMaskVariant : '',
       ]"
     >
       <div
@@ -110,11 +120,9 @@
           specialPlaylistInfo.gradient,
           {
             'radar-mask-title':
-              specialPlaylistInfo.gradient === 'gradient-radar',
+              isCoverlessSpecialPlaylist,
           },
-          specialPlaylistInfo.gradient === 'gradient-radar'
-            ? radarMaskVariant
-            : '',
+          isCoverlessSpecialPlaylist ? radarMaskVariant : '',
         ]"
         :data-title="specialPlaylistInfo.name"
         @click.right="openMenu"
@@ -221,20 +229,29 @@
       <div class="item" @click="searchInPlaylist()">{{
         $t('contextMenu.searchInPlaylist')
       }}</div>
-      <template v-if="specialPlaylistInfo?.gradient === 'gradient-radar'">
-        <div
-          class="item radar-background-menu-item"
-          @click="changeRadarBackground"
-          >Random</div
-        >
-        <div
-          v-for="style in radarBackgroundStyles"
-          :key="style.value"
-          class="item radar-background-menu-item"
-          :class="{ active: radarMaskVariant === style.value }"
-          @click="setRadarBackground(style.value)"
-          >{{ style.label }}</div
-        >
+      <template v-if="showPlaylistBackgroundMenu">
+        <div class="radar-background-submenu">
+          <div
+            class="item radar-background-menu-item radar-background-menu-trigger"
+            @click.stop
+            >更换背景样式</div
+          >
+            <div class="radar-background-submenu-panel">
+            <div
+              class="item radar-background-menu-item"
+              @click="changeRadarBackground"
+              >Random</div
+            >
+            <div
+              v-for="style in radarBackgroundStyles"
+              :key="style.value"
+              class="item radar-background-menu-item"
+              :class="{ active: radarMaskVariant === style.value }"
+              @click="setRadarBackground(style.value)"
+              >{{ style.label }}</div
+            >
+          </div>
+        </div>
       </template>
       <div
         v-if="playlist.creator.userId === data.user.userId"
@@ -271,9 +288,11 @@ import TrackList from '@/components/TrackList.vue';
 import Cover from '@/components/Cover.vue';
 import Modal from '@/components/Modal.vue';
 import PageTabs from '@/components/PageTabs.vue';
+import RadarBackgroundEffect from '@/components/RadarBackgroundEffect.vue';
 
 const PAGE_SIZE = 20;
 const MAX_AUTO_PAGES = 5;
+const playlistPositionMemory = {};
 
 const specialPlaylist = {
   2829816518: {
@@ -367,21 +386,20 @@ const specialPlaylist = {
 };
 
 const RADAR_MASK_VARIANTS = [
+  'radar-style-dither',
+  'radar-style-terminal',
   'radar-style-aurora',
-  'radar-style-grain',
-  'radar-style-glitch',
-  'radar-style-lightning',
-  'radar-style-pixelblast',
   'radar-style-pixelsnow',
+  'radar-style-plasma',
 ];
 
 const RADAR_BACKGROUND_STYLES = [
+  { value: 'default', label: '默认' },
+  { value: 'radar-style-dither', label: 'Dither' },
+  { value: 'radar-style-terminal', label: 'Faulty Terminal' },
   { value: 'radar-style-aurora', label: 'Aurora' },
-  { value: 'radar-style-grain', label: 'Grain' },
-  { value: 'radar-style-glitch', label: 'Glitch' },
-  { value: 'radar-style-lightning', label: 'Lightning' },
-  { value: 'radar-style-pixelblast', label: 'Pixel Blast' },
   { value: 'radar-style-pixelsnow', label: 'Pixel Snow' },
+  { value: 'radar-style-plasma', label: 'Plasma' },
 ];
 
 function randomRadarMaskVariant() {
@@ -399,6 +417,7 @@ export default {
     Modal,
     PageTabs,
     ContextMenu,
+    RadarBackgroundEffect,
   },
   directives: {
     focus: {
@@ -429,9 +448,10 @@ export default {
       inputSearchKeyWords: '', // 搜索框中正在输入的关键字
       inputFocus: false,
       trackPage: 1,
+      restoringTrackPage: false,
       debounceTimeout: null,
       searchInputWidth: '0px', // 搜索框宽度
-      radarMaskVariant: randomRadarMaskVariant(),
+      radarMaskVariant: 'default',
     };
   },
   computed: {
@@ -441,6 +461,18 @@ export default {
     },
     specialPlaylistInfo() {
       return specialPlaylist[this.playlist.id];
+    },
+    isCoverlessSpecialPlaylist() {
+      return this.specialPlaylistInfo !== undefined;
+    },
+    showPlaylistBackgroundMenu() {
+      return Boolean(this.playlist && this.playlist.id);
+    },
+    hasActivePlaylistBackground() {
+      return (
+        this.showPlaylistBackgroundMenu &&
+        RADAR_MASK_VARIANTS.includes(this.radarMaskVariant)
+      );
     },
     isUserOwnPlaylist() {
       return (
@@ -494,7 +526,8 @@ export default {
   watch: {
     trackPage() {
       this.loadMoreUntilTrackPage();
-      this.scrollToTop();
+      this.savePlaylistPosition();
+      if (!this.restoringTrackPage) this.scrollToTop();
     },
   },
   created() {
@@ -506,6 +539,13 @@ export default {
     setTimeout(() => {
       if (!this.show) NProgress.start();
     }, 1000);
+  },
+  beforeRouteLeave(to, from, next) {
+    this.savePlaylistPosition();
+    next();
+  },
+  beforeDestroy() {
+    this.savePlaylistPosition();
   },
   methods: {
     ...mapMutations(['appendTrackToPlayerList']),
@@ -542,22 +582,27 @@ export default {
     },
     loadData(id, next = undefined) {
       this.id = id;
+      this.restoringTrackPage = true;
       this.trackPage = 1;
       getPlaylistDetail(this.id, true)
         .then(data => {
           this.playlist = data.playlist;
-          if (this.specialPlaylistInfo?.gradient === 'gradient-radar') {
-            this.radarMaskVariant = randomRadarMaskVariant();
-          }
+          this.radarMaskVariant = 'default';
           this.tracks = data.playlist.tracks;
           NProgress.done();
           if (next !== undefined) next();
           this.show = true;
           this.lastLoadedTrackIndex = data.playlist.tracks.length - 1;
+          this.trackPage = this.savedPlaylistTrackPage();
           return data;
         })
         .then(() => {
           this.loadMoreUntilTrackPage();
+        })
+        .finally(() => {
+          this.$nextTick(() => {
+            this.restoringTrackPage = false;
+          });
         });
     },
     loadMore(loadNum = PAGE_SIZE) {
@@ -612,14 +657,14 @@ export default {
     },
     setRadarBackground(variant) {
       if (
-        this.specialPlaylistInfo?.gradient !== 'gradient-radar' ||
-        !RADAR_MASK_VARIANTS.includes(variant)
+        !this.showPlaylistBackgroundMenu ||
+        (variant !== 'default' && !RADAR_MASK_VARIANTS.includes(variant))
       )
         return;
       this.radarMaskVariant = variant;
     },
     changeRadarBackground() {
-      if (this.specialPlaylistInfo?.gradient !== 'gradient-radar') return;
+      if (!this.showPlaylistBackgroundMenu) return;
       let nextVariant = randomRadarMaskVariant();
       if (RADAR_MASK_VARIANTS.length > 1) {
         while (nextVariant === this.radarMaskVariant) {
@@ -693,6 +738,21 @@ export default {
         }
       });
     },
+    playlistPositionKey() {
+      return this.$route.fullPath;
+    },
+    savePlaylistPosition() {
+      playlistPositionMemory[this.playlistPositionKey()] = {
+        trackPage: this.trackPage,
+      };
+    },
+    savedPlaylistTrackPage() {
+      const saved = playlistPositionMemory[this.playlistPositionKey()];
+      return Math.min(
+        this.trackTotalPages,
+        Math.max(1, Number(saved && saved.trackPage) || 1)
+      );
+    },
     toggleFullDescription() {
       this.showFullDescription = !this.showFullDescription;
       if (this.showFullDescription) {
@@ -709,63 +769,92 @@ export default {
 .playlist {
   margin-top: 32px;
 }
+
+.playlist--special-background,
+.playlist--custom-background {
+  position: relative;
+  min-height: 100vh;
+  margin: -32px calc(50% - 50vw) 0;
+  padding: 32px calc(50vw - 50%) 1px;
+  overflow: hidden;
+  isolation: isolate;
+
+  .radar-page-background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: 100vw;
+    height: 100vh;
+    min-height: 100vh;
+    pointer-events: none;
+  }
+
+  .playlist-info,
+  .user-info,
+  .special-playlist,
+  .track-list,
+  .tabs {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 .playlist-info {
   display: flex;
-  margin-bottom: 72px;
+  margin-bottom: 56px;
   position: relative;
   .info {
     display: flex;
     flex-direction: column;
     justify-content: center;
     flex: 1;
-    margin-left: 56px;
+    margin-left: 48px;
     .title {
-      font-size: 36px;
-      font-weight: 700;
+      font-size: 32px;
+      font-weight: 740;
+      letter-spacing: -0.025em;
       color: var(--color-text);
 
       .lock-icon {
-        opacity: 0.28;
+        opacity: 0.36;
         color: var(--color-text);
         margin-right: 8px;
         .svg-icon {
-          height: 26px;
-          width: 26px;
+          height: 24px;
+          width: 24px;
         }
       }
     }
     .artist {
-      font-size: 18px;
-      opacity: 0.88;
+      font-size: 16px;
       color: var(--color-text);
-      margin-top: 24px;
+      margin-top: 16px;
     }
     .date-and-count {
-      font-size: 14px;
-      opacity: 0.68;
-      color: var(--color-text);
-      margin-top: 2px;
+      font-size: 13px;
+      color: var(--color-secondary);
+      margin-top: 4px;
     }
     .description {
-      font-size: 14px;
-      opacity: 0.68;
-      color: var(--color-text);
-      margin-top: 24px;
+      font-size: 13px;
+      color: var(--color-secondary);
+      margin-top: 18px;
+      line-height: 1.55;
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
       overflow: hidden;
       cursor: pointer;
       &:hover {
-        transition: opacity 0.3s;
-        opacity: 0.88;
+        transition: color var(--motion-dur-hover, 130ms) ease;
+        color: var(--color-text);
       }
     }
     .buttons {
-      margin-top: 32px;
+      margin-top: 26px;
       display: flex;
       button {
-        margin-right: 16px;
+        margin-right: 12px;
       }
     }
   }
@@ -784,62 +873,16 @@ export default {
     min-height: clamp(510px, 48vw, 710px);
     margin: -152px 0 96px 50%;
     padding: clamp(248px, 18vw, 300px) 7vw clamp(78px, 8vw, 124px);
-    overflow: hidden;
     transform: translateX(-50%);
     border-radius: 0;
-    background: #07100e;
-  }
-
-  &.radar-hero-background::before,
-  &.radar-hero-background::after {
-    content: '';
-    position: absolute;
-    pointer-events: none;
-  }
-
-  &.radar-hero-background::before {
-    inset: 0;
-    z-index: 0;
-    background-image: radial-gradient(
-        circle at 18% 50%,
-        rgba(0, 201, 255, 0.78) 0 9%,
-        transparent 28%
-      ),
-      radial-gradient(
-        circle at 72% 38%,
-        rgba(146, 254, 157, 0.74) 0 10%,
-        transparent 34%
-      ),
-      linear-gradient(
-        102deg,
-        rgba(98, 245, 221, 0.92) 0%,
-        rgba(138, 255, 155, 0.88) 34%,
-        rgba(57, 209, 255, 0.9) 62%,
-        rgba(184, 255, 225, 0.76) 100%
-      );
-    background-position: 0% 48%, 100% 42%, 0% 50%;
-    background-size: 160% 160%, 190% 150%, 240% 100%;
-    filter: saturate(1.08) contrast(1.02);
-    animation: radarHeroAurora 8s cubic-bezier(0.22, 0.9, 0.25, 1) infinite
-      alternate;
-  }
-
-  &.radar-hero-background::after {
-    inset: auto 0 0;
-    z-index: 0;
-    height: 44%;
-    background: linear-gradient(
-      180deg,
-      rgba(7, 16, 14, 0),
-      var(--color-body-bg) 96%
-    );
+    background: transparent;
   }
 
   &.radar-hero-background .title,
   &.radar-hero-background .subtitle,
   &.radar-hero-background .buttons {
     position: relative;
-    z-index: 1;
+    z-index: 2;
   }
 
   @keyframes letterSpacing4 {
@@ -930,101 +973,6 @@ export default {
   -webkit-text-fill-color: rgba(255, 255, 255, 0.56);
 }
 
-.radar-hero-background.radar-style-aurora::before {
-  background-image: radial-gradient(
-      circle at 18% 50%,
-      rgba(0, 201, 255, 0.78) 0 9%,
-      transparent 28%
-    ),
-    radial-gradient(
-      circle at 72% 38%,
-      rgba(146, 254, 157, 0.74) 0 10%,
-      transparent 34%
-    ),
-    linear-gradient(102deg, #62f5dd 0%, #8aff9b 34%, #39d1ff 62%, #b8ffe1 100%);
-}
-
-.radar-hero-background.radar-style-grain::before {
-  background-image: radial-gradient(
-      circle at 28% 34%,
-      rgba(72, 255, 40, 0.74) 0 8%,
-      transparent 30%
-    ),
-    repeating-linear-gradient(
-      108deg,
-      rgba(255, 255, 255, 0.16) 0 1px,
-      transparent 1px 7px
-    ),
-    linear-gradient(118deg, #48ff28 0%, #2c3d32 42%, #65a865 100%);
-  background-size: 190% 160%, 76px 76px, 220% 100%;
-  animation-duration: 10s;
-}
-
-.radar-hero-background.radar-style-glitch::before {
-  background-image: repeating-linear-gradient(
-      0deg,
-      rgba(43, 69, 57, 0.58) 0 2px,
-      transparent 2px 12px
-    ),
-    linear-gradient(91deg, #2b4539 0%, #61dca3 44%, #61b3dc 100%);
-  background-size: 100% 42px, 220% 100%;
-  animation: radarTextGlitch 3.2s steps(7, end) infinite;
-}
-
-.radar-hero-background.radar-style-lightning::before {
-  background-image: radial-gradient(
-      ellipse at 52% 50%,
-      rgba(255, 255, 255, 0.82) 0 3%,
-      transparent 12%
-    ),
-    linear-gradient(88deg, #3667ff 0%, #91fff1 45%, #1936ff 100%);
-  background-size: 150% 100%, 260% 100%;
-  animation: radarTextLightning 2.8s ease-in-out infinite;
-}
-
-.radar-hero-background.radar-style-pixelblast::before {
-  background-image: repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.2) 0 2px,
-      transparent 2px 12px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.1) 0 2px,
-      transparent 2px 12px
-    ),
-    linear-gradient(120deg, #7cff67 0%, #00c9ff 52%, #171d22 100%);
-  background-size: 64px 64px, 64px 64px, 220% 100%;
-  animation: radarTextPixel 5.2s steps(9, end) infinite;
-}
-
-.radar-hero-background.radar-style-pixelsnow::before {
-  background-image: radial-gradient(
-      circle at 12% 18%,
-      rgba(255, 255, 255, 0.92) 0 2px,
-      transparent 3px
-    ),
-    radial-gradient(
-      circle at 38% 42%,
-      rgba(124, 255, 103, 0.64) 0 2px,
-      transparent 4px
-    ),
-    radial-gradient(
-      circle at 72% 26%,
-      rgba(0, 201, 255, 0.7) 0 2px,
-      transparent 4px
-    ),
-    radial-gradient(
-      circle at 84% 68%,
-      rgba(255, 255, 255, 0.52) 0 1px,
-      transparent 3px
-    ),
-    linear-gradient(180deg, #07100e 0%, #12302b 52%, #171d22 100%);
-  background-position: 0 0, 18px 24px, -28px 10px, 46px -14px, 0 50%;
-  background-size: 96px 96px, 132px 132px, 168px 168px, 72px 72px, 100% 100%;
-  animation: radarPixelSnow 7.5s steps(12, end) infinite;
-}
-
 .radar-background-menu-item.active {
   color: #ffffff;
   background: #21262c;
@@ -1061,6 +1009,20 @@ export default {
   filter: blur(18px);
   opacity: 0.34;
   transform: scale(1.055);
+}
+
+.radar-mask-title.radar-style-pixelsnow::before {
+  background-image: none;
+  opacity: 0;
+}
+
+.radar-mask-title.radar-style-pixelsnow {
+  text-shadow: none;
+  mix-blend-mode: normal;
+}
+
+.radar-mask-title.radar-style-pixelsnow::after {
+  content: none;
 }
 
 .radar-mask-title::after {

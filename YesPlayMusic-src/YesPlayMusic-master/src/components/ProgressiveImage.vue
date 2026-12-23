@@ -4,6 +4,9 @@
     :class="{
       'is-loaded': loaded,
       'is-error': errored,
+      'is-mosaic-reveal-complete': mosaicRevealComplete,
+      'keep-preview-fallback': keepPreviewFallback,
+      'is-img-fx-effect': useImgFxLoader,
     }"
     :style="rootStyle"
   >
@@ -24,7 +27,20 @@
       <CircleLoader :size="circleLoaderSize" />
     </span>
     <span
-      v-if="previewSrc && shouldLoadImage && !useCircleLoader"
+      v-if="showImgFxLoader"
+      class="progressive-image__img-fx"
+      :style="mosaicStyle"
+      aria-hidden="true"
+    >
+      <span
+        v-for="(tile, index) in mosaicRevealTiles"
+        :key="`img-fx-${tile.key}`"
+        class="progressive-image__img-fx-tile"
+        :style="imgFxTileStyle(tile, index)"
+      ></span>
+    </span>
+    <span
+      v-else-if="showMosaicLoader"
       class="progressive-image__mosaic"
       :class="`variant-${mosaicRevealPreset}`"
       :style="mosaicStyle"
@@ -47,6 +63,7 @@
       :style="imageStyle"
       @load="handleLoad"
       @error="handleError"
+      @transitionend="handleImageTransitionEnd"
     />
   </span>
 </template>
@@ -58,6 +75,9 @@ import {
   getSquareLoaderLayout,
   isSquareLoaderVariant,
 } from '@/utils/squareLoaderLayouts';
+
+const HIGH_RES_CLEAR_DURATION = 920;
+const HIGH_RES_CLEAR_FALLBACK_DELAY = HIGH_RES_CLEAR_DURATION + 160;
 
 export default {
   name: 'ProgressiveImage',
@@ -91,10 +111,16 @@ export default {
       type: Boolean,
       default: false,
     },
+    keepPreviewFallback: {
+      type: Boolean,
+      default: false,
+    },
   },
   data() {
     return {
       loaded: false,
+      mosaicRevealComplete: false,
+      mosaicRevealTimer: null,
       previewLoaded: false,
       errored: false,
       inViewport: false,
@@ -114,6 +140,28 @@ export default {
     },
     showCircleLoader() {
       return this.useCircleLoader && !this.loaded && !this.errored;
+    },
+    useImgFxLoader() {
+      return this.loaderVariant === 'img-fx';
+    },
+    showImgFxLoader() {
+      return (
+        this.useImgFxLoader &&
+        this.previewSrc &&
+        this.shouldLoadImage &&
+        !this.mosaicRevealComplete &&
+        !this.errored
+      );
+    },
+    showMosaicLoader() {
+      return (
+        this.previewSrc &&
+        this.shouldLoadImage &&
+        !this.useCircleLoader &&
+        !this.useImgFxLoader &&
+        !this.mosaicRevealComplete &&
+        !this.errored
+      );
     },
     circleLoaderSize() {
       const width = parseFloat(this.imageStyle?.width);
@@ -167,7 +215,9 @@ export default {
   },
   watch: {
     src() {
+      this.clearMosaicRevealTimer();
       this.loaded = false;
+      this.mosaicRevealComplete = false;
       this.previewLoaded = false;
       this.errored = false;
       this.inViewport = this.eager || this.loading === 'eager';
@@ -179,6 +229,7 @@ export default {
     this.observeVisibility();
   },
   beforeDestroy() {
+    this.clearMosaicRevealTimer();
     this.disconnectObserver();
   },
   methods: {
@@ -204,6 +255,22 @@ export default {
       this.observer.disconnect();
       this.observer = null;
     },
+    clearMosaicRevealTimer() {
+      if (!this.mosaicRevealTimer) return;
+      window.clearTimeout(this.mosaicRevealTimer);
+      this.mosaicRevealTimer = null;
+    },
+    scheduleMosaicRevealComplete() {
+      this.clearMosaicRevealTimer();
+      this.mosaicRevealTimer = window.setTimeout(() => {
+        this.completeMosaicReveal();
+        this.mosaicRevealTimer = null;
+      }, HIGH_RES_CLEAR_FALLBACK_DELAY);
+    },
+    completeMosaicReveal() {
+      if (this.mosaicRevealComplete) return;
+      this.mosaicRevealComplete = true;
+    },
     createPreviewSrc(src) {
       if (!src) return '';
       const previewSize = 32;
@@ -214,11 +281,27 @@ export default {
     },
     handleLoad(event) {
       this.loaded = true;
+      this.mosaicRevealComplete = this.useCircleLoader || !this.previewSrc;
+      if (!this.mosaicRevealComplete) this.scheduleMosaicRevealComplete();
       this.errored = false;
       this.$emit('load', event);
     },
+    handleImageTransitionEnd(event) {
+      if (
+        event.propertyName !== 'filter' ||
+        !this.loaded ||
+        this.useCircleLoader ||
+        !this.previewSrc
+      ) {
+        return;
+      }
+      this.clearMosaicRevealTimer();
+      this.completeMosaicReveal();
+    },
     handleError(event) {
+      this.clearMosaicRevealTimer();
       this.loaded = false;
+      this.mosaicRevealComplete = true;
       this.errored = true;
       this.$emit('error', event);
     },
@@ -236,6 +319,14 @@ export default {
         backgroundPosition: `${x}% ${y}%`,
         animationDelay: `calc(${index} * var(--progressive-mosaic-duration) / ${
           this.mosaicRevealTiles.length + 3
+        })`,
+      };
+    },
+    imgFxTileStyle(tile, index) {
+      return {
+        ...this.mosaicTileStyle(tile, index),
+        animationDelay: `calc(${index} * var(--progressive-mosaic-duration) / ${
+          this.mosaicRevealTiles.length + 7
         })`,
       };
     },
@@ -259,6 +350,7 @@ export default {
 .progressive-image__preview,
 .progressive-image__circle-loader,
 .progressive-image__mosaic,
+.progressive-image__img-fx,
 img {
   position: absolute;
   inset: 0;
@@ -287,6 +379,46 @@ img {
   pointer-events: none;
 }
 
+.progressive-image__img-fx {
+  z-index: 4;
+  display: grid;
+  overflow: hidden;
+  opacity: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -12%;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  &::before {
+    background: linear-gradient(
+      105deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.36) 45%,
+      rgba(255, 255, 255, 0.08) 54%,
+      rgba(255, 255, 255, 0) 70%
+    );
+    filter: blur(10px);
+    transform: translateX(-70%);
+    animation: progressiveImgFxSweep 1.28s cubic-bezier(0.22, 0.9, 0.25, 1)
+      infinite;
+  }
+
+  &::after {
+    background:
+      radial-gradient(circle at 24% 32%, rgba(255, 255, 255, 0.28), transparent 24%),
+      radial-gradient(circle at 78% 68%, rgba(255, 255, 255, 0.18), transparent 28%);
+    opacity: 0.34;
+    animation: progressiveImgFxPulse 1.6s ease-in-out infinite;
+  }
+}
+
 .progressive-image__mosaic-tile {
   display: block;
   background-repeat: no-repeat;
@@ -294,6 +426,16 @@ img {
   transform: scale(1.03);
   animation: progressiveMosaicWaiting 1.45s cubic-bezier(0.22, 0.9, 0.25, 1)
     infinite;
+}
+
+.progressive-image__img-fx-tile {
+  display: block;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+  opacity: 0.16;
+  filter: blur(1.5px) saturate(1.18) contrast(1.06);
+  transform: scale(1.12);
+  animation: progressiveImgFxPixel 1.2s steps(5, end) infinite;
 }
 
 .progressive-image__preview {
@@ -308,6 +450,14 @@ img {
   transition: opacity 0.72s cubic-bezier(0.22, 0.9, 0.25, 1),
     filter 0.72s cubic-bezier(0.22, 0.9, 0.25, 1),
     transform 0.92s cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+
+.is-img-fx-effect {
+  .progressive-image__preview {
+    filter: blur(18px) saturate(1.08) contrast(0.96);
+    image-rendering: auto;
+    transform: scale(1.16);
+  }
 }
 
 img:not(.progressive-image__preview) {
@@ -334,19 +484,25 @@ img:not(.progressive-image__preview) {
     transform: scale(1.02);
   }
 
-  .progressive-image__mosaic {
-    opacity: 1;
-  }
-
-  .progressive-image__mosaic-tile {
-    animation: progressiveMosaicClear var(--progressive-mosaic-duration)
-      cubic-bezier(0.22, 0.9, 0.25, 1) both;
-  }
-
   img:not(.progressive-image__preview) {
     opacity: 1;
     filter: blur(0) saturate(1) contrast(1);
     transform: scale(1);
+  }
+}
+
+.is-mosaic-reveal-complete {
+  .progressive-image__mosaic,
+  .progressive-image__img-fx {
+    opacity: 0;
+  }
+}
+
+.is-loaded.keep-preview-fallback {
+  .progressive-image__preview {
+    opacity: 1;
+    filter: saturate(0.88) contrast(0.92);
+    transform: scale(1.08);
   }
 }
 
@@ -364,16 +520,49 @@ img:not(.progressive-image__preview) {
   }
 }
 
-@keyframes progressiveMosaicClear {
+@keyframes progressiveImgFxPixel {
+  0%,
+  100% {
+    opacity: 0.1;
+    filter: blur(2px) saturate(1.08) contrast(0.96);
+    transform: scale(1.08);
+  }
+  42% {
+    opacity: 0.32;
+    filter: blur(0.5px) saturate(1.24) contrast(1.12);
+    transform: scale(1.18);
+  }
+  72% {
+    opacity: 0.18;
+    filter: blur(1px) saturate(1.16) contrast(1.04);
+    transform: scale(1.12);
+  }
+}
+
+@keyframes progressiveImgFxSweep {
   0% {
+    opacity: 0;
+    transform: translateX(-75%);
+  }
+  18%,
+  64% {
     opacity: 1;
-    filter: saturate(0.92) contrast(0.94);
-    transform: scale(1.03);
   }
   100% {
     opacity: 0;
-    filter: blur(8px) saturate(1) contrast(1);
-    transform: scale(1.1);
+    transform: translateX(75%);
+  }
+}
+
+@keyframes progressiveImgFxPulse {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.04);
   }
 }
 

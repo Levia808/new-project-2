@@ -16,7 +16,11 @@ export default {
   title: 'Aria',
   liked: {
     songs: [],
-    songsWithDetails: [], // 只有前12首
+    songsWithDetails: [],
+    songDetailTrackIds: [],
+    songsWithDetailsLoadedCount: 0,
+    songsWithDetailsLoading: false,
+    songsWithDetailsFinished: true,
     playlists: [],
     albums: [],
     artists: [],

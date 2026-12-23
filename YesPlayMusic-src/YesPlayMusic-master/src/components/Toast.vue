@@ -18,34 +18,38 @@ export default {
 <style lang="scss" scoped>
 .toast {
   position: fixed;
-  bottom: 64px;
+  bottom: 86px;
   left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 14px;
+  transform: translate(-50%, 0);
+  font-size: 13px;
+  font-weight: 560;
   color: var(--color-text);
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 6px 12px -4px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(12px);
-  border-radius: 8px;
+  background: var(--color-navbar-bg);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--color-border-hairline);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-radius: var(--radius-pill, 999px);
   box-sizing: border-box;
-  padding: 6px 12px;
+  padding: 8px 18px;
   z-index: 1010;
 }
 
 [data-theme='dark'] {
   .toast {
-    background: rgba(46, 46, 46, 0.68);
-    backdrop-filter: blur(16px) contrast(120%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border-subtle);
   }
 }
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s;
+  transition: opacity var(--motion-dur-icon, 160ms) var(--motion-ease-enter),
+    transform var(--motion-dur-icon, 160ms) var(--motion-ease-enter);
 }
-.fade-enter, .fade-leave-to /* .fade-leave-active below version 2.1.8 */ {
+.fade-enter,
+.fade-leave-to {
   opacity: 0;
+  transform: translate(-50%, 8px);
 }
 </style>

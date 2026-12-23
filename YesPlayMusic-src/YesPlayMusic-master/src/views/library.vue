@@ -202,7 +202,7 @@
                 :src="coverImageSrc(item, 640)"
                 :alt="item.title"
                 img-class="card-cover-image"
-                loader-variant="mosaic"
+                loader-variant="img-fx"
                 loading="lazy"
                 :image-style="{
                   width: '100%',
@@ -385,9 +385,10 @@
 
         <div
           v-else-if="flowType === 'likedTracks' && liked.songsWithDetailsLoading"
-          class="load-more-state"
+          class="load-more-state load-more-state--loading"
         >
-          正在加载红心单曲
+          <span class="load-more-state__pulse" aria-hidden="true"></span>
+          <span>正在加载红心单曲</span>
         </div>
 
         <div v-else class="empty-state">
@@ -403,12 +404,17 @@
             liked.songsWithDetailsLoading &&
             flowType === 'likedTracks'
           "
-          class="load-more-state"
+          class="load-more-state load-more-state--loading"
         >
-          正在加载更多红心单曲
+          <span class="load-more-state__pulse" aria-hidden="true"></span>
+          <span>正在加载更多红心单曲</span>
         </div>
-        <div v-else-if="flowType === 'likedTracks' && !liked.songsWithDetailsFinished" class="load-more-state">
-          向下滚动加载更多
+        <div
+          v-else-if="flowType === 'likedTracks' && !liked.songsWithDetailsFinished"
+          class="load-more-state load-more-state--hint"
+        >
+          <span>向下滑动加载更多</span>
+          <span class="load-more-state__cue" aria-hidden="true"></span>
         </div>
             </div>
 
@@ -830,6 +836,18 @@ export default {
     },
   },
   watch: {
+    'data.loginMode'(newMode, oldMode) {
+      // 登录态变化（如扫码登录成功或启动后登录恢复完成）后，
+      // 若音乐库尚未成功加载则自动重试，避免停留在空白状态。
+      if (newMode && !this.libraryDataLoaded && !this.libraryDataPromise) {
+        this.loadData();
+      }
+    },
+    'data.user.userId'(newId, oldId) {
+      if (newId && !this.libraryDataLoaded && !this.libraryDataPromise) {
+        this.loadData();
+      }
+    },
     flowType(newType, oldType) {
       this.saveLibraryPosition(oldType, this.libraryMode, this.viewMode);
       this.searchKeyword = '';
@@ -1049,14 +1067,22 @@ export default {
             );
       this.libraryDataPromise = ensureUserProfile
         .then(() => {
-          this.libraryDataLoaded = true;
           this.finishInitialLibraryLoad();
-          if (!(this.data.user && this.data.user.userId)) return Promise.resolve();
+          if (!(this.data.user && this.data.user.userId)) {
+            // 登录态尚未恢复完成，保持未加载状态以便登录完成后重试
+            this.libraryDataLoaded = false;
+            return Promise.resolve();
+          }
           return this.$store
             .dispatch('fetchLikedPlaylist')
-            .then(() => this.loadLibraryBackgroundData());
+            .then(() => this.loadLibraryBackgroundData())
+            .then(() => {
+              this.libraryDataLoaded = true;
+            });
         })
         .catch(error => {
+          // 加载失败时不要标记为已加载，允许后续重试
+          this.libraryDataLoaded = false;
           this.showToast(`音乐库加载失败：${error && error.message ? error.message : error}`);
         })
         .finally(() => {
@@ -1581,7 +1607,7 @@ export default {
   flex-direction: column;
   min-height: 0;
   padding: 8px 16px 12px 0;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid var(--color-border-hairline);
 }
 
 .rail-title {
@@ -1665,7 +1691,7 @@ export default {
   gap: 8px;
   margin-top: auto;
   padding-top: 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--color-border-hairline);
 }
 
 .rail-mode-switch {
@@ -1684,14 +1710,14 @@ export default {
     width: 178px;
     min-height: 38px;
     border-radius: 9999px;
-    color: #fff;
+    color: var(--color-text);
     cursor: pointer;
     user-select: none;
-    --_switch-bg-clr: var(--color-secondary-bg);
+    --_switch-bg-clr: var(--color-surface-subtle, var(--color-secondary-bg));
     --_switch-padding: 4px;
-    --_slider-bg-clr: rgba(12, 74, 110, 0.65);
-    --_slider-bg-clr-on: rgba(12, 74, 110, 1);
-    --_switch-easing: cubic-bezier(0.47, 1.64, 0.41, 0.8);
+    --_slider-bg-clr: var(--color-primary);
+    --_slider-bg-clr-on: var(--color-primary);
+    --_switch-easing: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .switch input[type='checkbox'] {
@@ -1759,6 +1785,7 @@ export default {
   .switch:not(.is-coverflow) > span:first-of-type,
   .switch.is-coverflow > span:last-of-type {
     opacity: 1;
+    color: #ffffff;
   }
 }
 
@@ -2301,8 +2328,7 @@ export default {
   }
 }
 
-.empty-state,
-.load-more-state {
+.empty-state {
   display: grid;
   place-items: center;
   gap: 8px;
@@ -2322,7 +2348,79 @@ export default {
 }
 
 .load-more-state {
-  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 42px;
+  margin: 18px auto 4px;
+  padding: 0 12px;
+  color: var(--color-text);
+  pointer-events: none;
+  user-select: none;
+
+  &::before,
+  &::after {
+    content: '';
+    display: block;
+    width: min(88px, 18vw);
+    height: 1px;
+    background: currentColor;
+    opacity: 0.16;
+  }
+}
+
+.load-more-state--loading {
+  opacity: 0.64;
+}
+
+.load-more-state--hint {
+  opacity: 0.42;
+}
+
+.load-more-state__pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 0 rgba(51, 94, 234, 0.26);
+  animation: libraryLoadMorePulse 1.36s ease-out infinite;
+}
+
+.load-more-state__cue {
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  animation: libraryLoadMoreCue 1.5s ease-in-out infinite;
+}
+
+@keyframes libraryLoadMorePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(51, 94, 234, 0.28);
+    transform: scale(0.92);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(51, 94, 234, 0);
+    transform: scale(1);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(51, 94, 234, 0);
+    transform: scale(0.92);
+  }
+}
+
+@keyframes libraryLoadMoreCue {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(-3px) rotate(45deg);
+  }
+  50% {
+    opacity: 0.72;
+    transform: translateY(1px) rotate(45deg);
+  }
 }
 
 .library-coverflow-mode {
